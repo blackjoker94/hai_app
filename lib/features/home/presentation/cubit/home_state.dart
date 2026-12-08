@@ -34,6 +34,7 @@ class HomeState {
     String? userAddress,
     bool? isRefreshing,
     String? reportsError,
+    bool clearReportsError = false,
   }) {
     return HomeState(
       status: status ?? this.status,
@@ -43,7 +44,7 @@ class HomeState {
       userName: userName ?? this.userName,
       userAddress: userAddress ?? this.userAddress,
       isRefreshing: isRefreshing ?? this.isRefreshing,
-      reportsError: reportsError ?? this.reportsError,
+      reportsError: clearReportsError ? null : (reportsError ?? this.reportsError),
     );
   }
 }

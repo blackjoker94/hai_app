@@ -44,6 +44,7 @@ class HomeCubit extends Cubit<HomeState> {
       if (uid != null) {
         try {
           final userDoc = await _firestore.collection('users').doc(uid).get();
+          if (isClosed) return;
           final data = userDoc.data();
           if (data != null) {
             points = (data['points'] as num?)?.toInt() ?? points;
@@ -56,6 +57,8 @@ class HomeCubit extends Cubit<HomeState> {
         } catch (_) {}
       }
 
+      if (isClosed) return;
+
       final heroData = HeroProgress.fromPoints(points);
 
       List<Report> reportsData = [];
@@ -66,6 +69,8 @@ class HomeCubit extends Cubit<HomeState> {
       } catch (e) {
         reportsError = e.toString();
       }
+
+      if (isClosed) return;
 
       final newsData = [
         const CityNews(
@@ -100,9 +105,11 @@ class HomeCubit extends Cubit<HomeState> {
         userAddress: userAddress,
         isRefreshing: false,
         reportsError: reportsError,
+        clearReportsError: reportsError == null,
       ));
     } catch (e) {
-      emit(state.copyWith(status: HomeStatus.failure));
+      if (isClosed) return;
+      emit(state.copyWith(status: HomeStatus.failure, isRefreshing: false));
     }
   }
 
@@ -111,15 +118,18 @@ class HomeCubit extends Cubit<HomeState> {
       final uid = _authService.currentUserId;
       if (uid != null) {
         final userDoc = await _firestore.collection('users').doc(uid).get();
+        if (isClosed) return;
         final data = userDoc.data();
         if (data != null) {
           final points = (data['points'] as num?)?.toInt() ?? 0;
           await _storage.write(key: 'user_points', value: points.toString());
+          if (isClosed) return;
           emit(state.copyWith(hero: HeroProgress.fromPoints(points)));
           return;
         }
       }
       final pointsStr = await _storage.read(key: 'user_points') ?? '0';
+      if (isClosed) return;
       final points = int.tryParse(pointsStr) ?? 0;
       emit(state.copyWith(hero: HeroProgress.fromPoints(points)));
     } catch (_) {}

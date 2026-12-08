@@ -34,12 +34,13 @@ class ReportsState {
     List<Report>? allReports,
     int? selectedFilterIndex,
     String? errorMessage,
+    bool clearError = false,
   }) {
     return ReportsState(
       status: status ?? this.status,
       allReports: allReports ?? this.allReports,
       selectedFilterIndex: selectedFilterIndex ?? this.selectedFilterIndex,
-      errorMessage: errorMessage ?? this.errorMessage,
+      errorMessage: clearError ? null : (errorMessage ?? this.errorMessage),
     );
   }
 }

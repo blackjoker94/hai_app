@@ -15,11 +15,17 @@ class ReportsCubit extends Cubit<ReportsState> {
   }
 
   Future<void> loadReports() async {
-    emit(state.copyWith(status: ReportsStatus.loading));
+    emit(state.copyWith(status: ReportsStatus.loading, clearError: true));
     try {
       final reports = await _dataSource.fetchUserPosts();
-      emit(state.copyWith(status: ReportsStatus.success, allReports: reports));
+      if (isClosed) return;
+      emit(state.copyWith(
+        status: ReportsStatus.success,
+        allReports: reports,
+        clearError: true,
+      ));
     } catch (e) {
+      if (isClosed) return;
       emit(state.copyWith(
         status: ReportsStatus.failure,
         errorMessage: e.toString(),

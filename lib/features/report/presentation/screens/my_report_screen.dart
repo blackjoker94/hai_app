@@ -43,7 +43,13 @@ class _MyReportsView extends StatelessWidget {
           onTap: () => Navigator.pop(context),
           child: Padding(
             padding: EdgeInsets.all(12.w),
-            child: SvgPicture.asset(AppImages.rightArrow, color: AppColors.h1),
+            child: SvgPicture.asset(
+              AppImages.rightArrow,
+              colorFilter: const ColorFilter.mode(
+                AppColors.h1,
+                BlendMode.srcIn,
+              ),
+            ),
           ),
         ),
         title: AppText.h1('بلاغاتك', fullWidth: false),
@@ -118,7 +124,7 @@ class _MyReportsView extends StatelessWidget {
           borderRadius: BorderRadius.circular(12.r),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(0.05),
+              color: Colors.black.withValues(alpha: 0.05),
               blurRadius: 4,
               offset: const Offset(0, 2),
             ),
@@ -141,8 +147,20 @@ class _MyReportsView extends StatelessWidget {
     final reports = state.filteredReports;
 
     if (reports.isEmpty) {
-      return Center(
-        child: AppText.h2('لا توجد بلاغات', color: AppColors.x3),
+      return RefreshIndicator(
+        color: AppColors.primary,
+        onRefresh: () => context.read<ReportsCubit>().loadReports(),
+        child: LayoutBuilder(
+          builder: (context, constraints) => SingleChildScrollView(
+            physics: const AlwaysScrollableScrollPhysics(),
+            child: SizedBox(
+              height: constraints.maxHeight,
+              child: Center(
+                child: AppText.h2('لا توجد بلاغات', color: AppColors.x3),
+              ),
+            ),
+          ),
+        ),
       );
     }
 
@@ -178,7 +196,7 @@ class _MyReportsView extends StatelessWidget {
         borderRadius: BorderRadius.circular(16.r),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.05),
+            color: Colors.black.withValues(alpha: 0.05),
             blurRadius: 8,
             offset: const Offset(0, 2),
           ),

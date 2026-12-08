@@ -34,17 +34,33 @@ class HomeScreen extends StatelessWidget {
             }
             if (state.status == HomeStatus.failure) {
               return Center(
-                child: Text('حدث خطأ ما', style: AppTextStyles.h2()),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Text('حدث خطأ ما', style: AppTextStyles.h2()),
+                    SizedBox(height: 16.h),
+                    ElevatedButton(
+                      onPressed: () =>
+                          context.read<HomeCubit>().loadHomeData(),
+                      style: ElevatedButton.styleFrom(
+                        backgroundColor: AppColors.primary,
+                      ),
+                      child: const Text(
+                        'إعادة المحاولة',
+                        style: TextStyle(color: Colors.white),
+                      ),
+                    ),
+                  ],
+                ),
               );
             }
             if (state.status == HomeStatus.success && state.hero != null) {
               return RefreshIndicator(
                 color: AppColors.primary,
-                onRefresh: () async {
-                  context.read<HomeCubit>().loadHomeData(isRefresh: true);
-                  await Future.delayed(const Duration(seconds: 1));
-                },
+                onRefresh: () =>
+                    context.read<HomeCubit>().loadHomeData(isRefresh: true),
                 child: ListView(
+                  padding: EdgeInsets.only(bottom: 110.h),
                   children: [
                     _buildHeaderSection(context, state),
                     _buildHeroProgressSection(state.hero!),
@@ -100,11 +116,11 @@ class HomeScreen extends StatelessWidget {
               decoration: BoxDecoration(
                 color: AppColors.white,
                 border: Border.all(
-                    color: Colors.black.withOpacity(0.05), width: 2),
+                    color: Colors.black.withValues(alpha: 0.05), width: 2),
                 borderRadius: BorderRadius.circular(12),
                 boxShadow: [
                   BoxShadow(
-                      color: Colors.black.withOpacity(0.05),
+                      color: Colors.black.withValues(alpha: 0.05),
                       blurRadius: 6,
                       offset: const Offset(0, 2)),
                 ],
@@ -125,12 +141,12 @@ class HomeScreen extends StatelessWidget {
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
-            color: AppColors.background.withOpacity(0.05),
+            color: AppColors.background.withValues(alpha: 0.05),
             width: 2,
           ),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(0.05),
+              color: Colors.black.withValues(alpha: 0.05),
               blurRadius: 6,
               offset: const Offset(0, 2),
             ),
@@ -138,7 +154,10 @@ class HomeScreen extends StatelessWidget {
           gradient: LinearGradient(
             begin: Alignment.topLeft,
             end: Alignment.bottomRight,
-            colors: [AppColors.primary.withOpacity(0.4), AppColors.card],
+            colors: [
+              AppColors.primary.withValues(alpha: 0.4),
+              AppColors.card,
+            ],
             stops: const [0, 0.5],
           ),
         ),
@@ -195,7 +214,9 @@ class HomeScreen extends StatelessWidget {
                       children: [
                         Flexible(
                           child: AppText.x1(
-                            "أنت على بعد ${hero.pointsToNextRank} \nنقطة لتصبح ${hero.nextRank}",
+                            hero.pointsToNextRank == 0
+                                ? "وصلت لأعلى رتبة: ${hero.currentRank}"
+                                : "أنت على بعد ${hero.pointsToNextRank} \nنقطة لتصبح ${hero.nextRank}",
                             color: AppColors.primary,
                             fullWidth: false,
                             textAlign: TextAlign.end,
@@ -244,7 +265,10 @@ class HomeScreen extends StatelessWidget {
               AppImages.star,
               width: 30.w,
               height: 30.h,
-              color: activeStep >= 1 ? AppColors.primary : AppColors.x3,
+              colorFilter: ColorFilter.mode(
+                activeStep >= 1 ? AppColors.primary : AppColors.x3,
+                BlendMode.srcIn,
+              ),
             ),
             isReached: activeStep >= 1,
             isCurrent: activeStep == 1,
@@ -361,12 +385,12 @@ class HomeScreen extends StatelessWidget {
                 color: AppColors.card,
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(
-                    color: Colors.red.withOpacity(0.2), width: 1),
+                    color: Colors.red.withValues(alpha: 0.2), width: 1),
               ),
               child: Column(
                 children: [
                   Icon(Icons.wifi_off_rounded,
-                      color: Colors.red.withOpacity(0.6), size: 32.r),
+                      color: Colors.red.withValues(alpha: 0.6), size: 32.r),
                   SizedBox(height: 8.h),
                   AppText.x2('تعذّر تحميل البلاغات',
                       color: AppColors.x3, fullWidth: false),
@@ -434,12 +458,12 @@ class HomeScreen extends StatelessWidget {
             color: AppColors.card,
             borderRadius: BorderRadius.circular(12),
             border: Border.all(
-              color: AppColors.background.withOpacity(0.05),
+              color: AppColors.background.withValues(alpha: 0.05),
               width: 2,
             ),
             boxShadow: [
               BoxShadow(
-                color: Colors.black.withOpacity(0.05),
+                color: Colors.black.withValues(alpha: 0.05),
                 blurRadius: 6,
                 offset: const Offset(0, 2),
               ),
@@ -453,7 +477,10 @@ class HomeScreen extends StatelessWidget {
                   AppImages.report,
                   width: 20,
                   height: 45,
-                  color: Colors.black,
+                  colorFilter: const ColorFilter.mode(
+                    Colors.black,
+                    BlendMode.srcIn,
+                  ),
                 ),
               ),
               Expanded(
@@ -532,12 +559,12 @@ class HomeScreen extends StatelessWidget {
           color: AppColors.card,
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
-            color: AppColors.background.withOpacity(0.05),
+            color: AppColors.background.withValues(alpha: 0.05),
             width: 2,
           ),
           boxShadow: [
             BoxShadow(
-              color: Colors.black.withOpacity(0.05),
+              color: Colors.black.withValues(alpha: 0.05),
               blurRadius: 6,
               offset: const Offset(0, 2),
             ),
@@ -584,12 +611,12 @@ class HomeScreen extends StatelessWidget {
                         color: AppColors.background,
                         borderRadius: BorderRadius.circular(8),
                         border: Border.all(
-                          color: AppColors.background.withOpacity(0.05),
+                          color: AppColors.background.withValues(alpha: 0.05),
                           width: 2,
                         ),
                         boxShadow: [
                           BoxShadow(
-                            color: Colors.black.withOpacity(0.1),
+                            color: Colors.black.withValues(alpha: 0.1),
                             blurRadius: 6,
                             offset: const Offset(0, 2),
                           ),

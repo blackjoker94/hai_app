@@ -80,7 +80,7 @@ class _CustomBottomNavBar extends StatelessWidget {
                     borderRadius: BorderRadius.circular(24.r),
                     boxShadow: [
                       BoxShadow(
-                        color: Colors.black.withOpacity(0.06),
+                        color: Colors.black.withValues(alpha: 0.06),
                         blurRadius: 12,
                         offset: const Offset(0, -2),
                       ),
@@ -99,9 +99,12 @@ class _CustomBottomNavBar extends StatelessWidget {
                             AppImages.home,
                             width: 20.w,
                             height: 20.h,
-                            color: currentIndex == 0
-                                ? AppColors.primary
-                                : Colors.black,
+                            colorFilter: ColorFilter.mode(
+                              currentIndex == 0
+                                  ? AppColors.primary
+                                  : Colors.black,
+                              BlendMode.srcIn,
+                            ),
                           ),
                           label: 'الرئيسية',
                           isSelected: currentIndex == 0,
@@ -117,9 +120,12 @@ class _CustomBottomNavBar extends StatelessWidget {
                             AppImages.profile,
                             width: 20.w,
                             height: 20.h,
-                            color: currentIndex == 1
-                                ? AppColors.primary
-                                : Colors.black,
+                            colorFilter: ColorFilter.mode(
+                              currentIndex == 1
+                                  ? AppColors.primary
+                                  : Colors.black,
+                              BlendMode.srcIn,
+                            ),
                           ),
                           label: 'البروفايل',
                           isSelected: currentIndex == 1,
@@ -218,7 +224,7 @@ class _CenterNavButton extends StatelessWidget {
         borderRadius: BorderRadius.circular(26.r),
         boxShadow: [
           BoxShadow(
-            color: primary.withOpacity(0.45),
+            color: primary.withValues(alpha: 0.45),
             blurRadius: 18,
             offset: const Offset(0, 10),
           ),
