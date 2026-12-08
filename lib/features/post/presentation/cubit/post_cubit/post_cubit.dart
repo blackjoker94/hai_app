@@ -30,13 +30,16 @@ class PostCubit extends Cubit<PostState> {
 
   Future<void> checkLocationOnEntry() async {
     final serviceEnabled = await Geolocator.isLocationServiceEnabled();
+    if (isClosed) return;
     if (!serviceEnabled) {
       emit(PostLocationDisabled(reason: LocationBlockReason.serviceOff));
       return;
     }
     var permission = await Geolocator.checkPermission();
+    if (isClosed) return;
     if (permission == LocationPermission.denied) {
       permission = await Geolocator.requestPermission();
+      if (isClosed) return;
     }
     if (permission == LocationPermission.deniedForever) {
       emit(PostLocationDisabled(
@@ -55,7 +58,7 @@ class PostCubit extends Cubit<PostState> {
       fromCamera: fromCamera,
       imageQuality: 85,
     );
-    if (file == null) return;
+    if (isClosed || file == null) return;
 
     _pickedImage = file;
     _lat = null;
@@ -63,6 +66,7 @@ class PostCubit extends Cubit<PostState> {
 
     emit(PostClassifying(file));
     final prediction = await _classifier.classify(file);
+    if (isClosed) return;
 
     if (prediction == null) {
       emit(PostClassificationFailed());
@@ -87,6 +91,7 @@ class PostCubit extends Cubit<PostState> {
     emit(PostFetchingLocation(image: image, prediction: prediction));
 
     final position = await _geoService.getCurrentPosition();
+    if (isClosed) return;
 
     if (position == null) {
       emit(PostError('تعذّر تحديد الموقع. تأكد من تفعيل GPS.'));
@@ -132,14 +137,23 @@ class PostCubit extends Cubit<PostState> {
         lng: lng,
         title: reportTitle,
       );
+      if (isClosed) return;
       emit(PostSuccess(post, reportLabel: reportLabel));
     } catch (e, stack) {
       debugPrint('POST ERROR: $e\nSTACK: $stack');
+      if (isClosed) return;
       if (e is Failure) {
         emit(PostError(e.message));
       } else {
         emit(PostError(e.toString()));
       }
+      // Restore PostLocationFetched so the user keeps their photo & location to retry.
+      emit(PostLocationFetched(
+        image: image,
+        prediction: prediction,
+        lat: lat,
+        lng: lng,
+      ));
     }
   }
 

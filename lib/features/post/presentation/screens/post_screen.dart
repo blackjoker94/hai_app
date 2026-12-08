@@ -38,10 +38,13 @@ class _PostView extends StatelessWidget {
       ),
       body: BlocConsumer<PostCubit, PostState>(
         listener: (context, state) {
-          // ✅ Success → navigate to chat, pop post screen
+          // ✅ Success → replace post screen with chat
           if (state is PostSuccess) {
-            Navigator.pop(context);
-            Navigator.pushNamed(context, RouteNames.chat,arguments: {'reportLabel': state.reportLabel},);
+            Navigator.pushReplacementNamed(
+              context,
+              RouteNames.chat,
+              arguments: {'reportLabel': state.reportLabel},
+            );
           }
 
           // ✅ Classification failed (< 50%) → snackbar + stay on screen
@@ -152,7 +155,7 @@ class _PostView extends StatelessWidget {
                         if (isClassifying)
                           Container(
                             decoration: BoxDecoration(
-                              color: Colors.black.withOpacity(0.45),
+                              color: Colors.black.withValues(alpha: 0.45),
                               borderRadius: BorderRadius.circular(14.r),
                             ),
                             child: Column(
@@ -290,7 +293,7 @@ class _PostView extends StatelessWidget {
                         : cubit.submit,
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColors.primary,
-                      disabledBackgroundColor: AppColors.x3.withOpacity(0.4),
+                      disabledBackgroundColor: AppColors.x3.withValues(alpha: 0.4),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(14.r),
                       ),
