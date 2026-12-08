@@ -3,6 +3,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
+import 'package:hai_app/core/l10n/app_strings.dart';
 import 'package:hai_app/core/styling/app_colors.dart';
 import 'package:hai_app/core/styling/app_text_styles.dart';
 import 'package:hai_app/features/chat/presentation/cubit/chat_cubit.dart';
@@ -44,16 +45,23 @@ class _ChatScreenState extends State<ChatScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
+    final theme = Theme.of(context);
+    final onSurface = theme.colorScheme.onSurface;
+
     return BlocProvider(
       create: (context) => ChatCubit()..loadChat(reportLabel: widget.reportLabel),
       child: Scaffold(
-        backgroundColor: AppColors.background,
+        backgroundColor: theme.scaffoldBackgroundColor,
         appBar: AppBar(
-          title: const Text("المساعد الذكي", style: TextStyle(color: Colors.black)),
-          backgroundColor: Colors.white,
+          title: Text(
+            s.isEnglish ? 'Smart Assistant' : 'المساعد الذكي',
+            style: TextStyle(color: onSurface),
+          ),
+          backgroundColor: theme.cardColor,
           elevation: 0,
           leading: IconButton(
-            icon: const Icon(Icons.arrow_back, color: Colors.black),
+            icon: Icon(Icons.arrow_back, color: onSurface),
             onPressed: () => Navigator.pop(context),
           ),
         ),
@@ -83,11 +91,16 @@ class _ChatScreenState extends State<ChatScreen> {
                     itemCount: messages.length + (state is ChatTyping ? 1 : 0),
                     itemBuilder: (context, index) {
                       if (state is ChatTyping && index == messages.length) {
-                        return const Align(
+                        return Align(
                           alignment: Alignment.centerLeft,
                           child: Padding(
-                            padding: EdgeInsets.all(8.0),
-                            child: Text("يكتب الآن...", style: TextStyle(color: Colors.grey)),
+                            padding: const EdgeInsets.all(8.0),
+                            child: Text(
+                              s.isEnglish ? 'Typing...' : 'يكتب الآن...',
+                              style: TextStyle(
+                                color: onSurface.withValues(alpha: 0.6),
+                              ),
+                            ),
                           ),
                         );
                       }
@@ -103,19 +116,19 @@ class _ChatScreenState extends State<ChatScreen> {
                           decoration: BoxDecoration(
                             color: msg.isUser
                                 ? AppColors.primary
-                                : Colors.white,
+                                : theme.cardColor,
                             borderRadius: BorderRadius.circular(12.r),
                             boxShadow: [
                               BoxShadow(
-                                color: Colors.grey.withValues(alpha: 0.1),
+                                color: Colors.black.withValues(alpha: 0.06),
                                 blurRadius: 4,
-                              )
+                              ),
                             ],
                           ),
                           child: Text(
                             msg.text,
                             style: AppTextStyles.x2(
-                              color: msg.isUser ? Colors.white : Colors.black,
+                              color: msg.isUser ? Colors.white : onSurface,
                             ),
                           ),
                         ),
@@ -125,13 +138,13 @@ class _ChatScreenState extends State<ChatScreen> {
                 },
               ),
             ),
-            
+
             Builder(
               builder: (context) {
                 final isTyping = context.watch<ChatCubit>().state is ChatTyping;
                 return Container(
                   padding: EdgeInsets.all(16.w),
-                  color: Colors.white,
+                  color: theme.cardColor,
                   child: Row(
                     children: [
                       Expanded(
@@ -139,15 +152,19 @@ class _ChatScreenState extends State<ChatScreen> {
                           controller: _messageController,
                           enabled: !isTyping,
                           decoration: InputDecoration(
-                            hintText: 'اكتب رسالتك...',
+                            hintText: s.isEnglish
+                                ? 'Type your message...'
+                                : 'اكتب رسالتك...',
                             border: OutlineInputBorder(
                               borderRadius: BorderRadius.circular(30.r),
                               borderSide: BorderSide.none,
                             ),
                             filled: true,
-                            fillColor: AppColors.background,
+                            fillColor: theme.scaffoldBackgroundColor,
                             contentPadding: EdgeInsets.symmetric(
-                                horizontal: 20.w, vertical: 10.h),
+                              horizontal: 20.w,
+                              vertical: 10.h,
+                            ),
                           ),
                         ),
                       ),
