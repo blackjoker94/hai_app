@@ -97,9 +97,27 @@ class _LoginScreenState extends State<LoginScreen> {
                         : AppButton(
                             text: 'تسجيل الدخول',
                             onTap: () {
+                              final email = emailController.text.trim();
+                              final password = passwordController.text.trim();
+                              if (email.isEmpty || !email.contains('@')) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text('يرجى إدخال بريد إلكتروني صحيح'),
+                                  ),
+                                );
+                                return;
+                              }
+                              if (password.isEmpty) {
+                                ScaffoldMessenger.of(context).showSnackBar(
+                                  const SnackBar(
+                                    content: Text('يرجى إدخال كلمة المرور'),
+                                  ),
+                                );
+                                return;
+                              }
                               cubit.emitLoginStates(
-                                email: emailController.text.trim(),
-                                password: passwordController.text.trim(),
+                                email: email,
+                                password: password,
                               );
                             },
                           ),

@@ -82,7 +82,7 @@ class _SignupScreenState extends State<SignupScreen> {
                               Border.all(color: Colors.grey.shade300, width: 1),
                           boxShadow: [
                             BoxShadow(
-                              color: Colors.black.withOpacity(0.08),
+                              color: Colors.black.withValues(alpha: 0.08),
                               blurRadius: 6,
                               offset: const Offset(0, 3),
                             ),
@@ -169,13 +169,46 @@ class _SignupScreenState extends State<SignupScreen> {
                             : AppButton(
                                 text: 'تحقق',
                                 onTap: () {
+                                  final name = nameController.text.trim();
+                                  final nationalId =
+                                      nationalIdController.text.trim();
+                                  final address = addressController.text.trim();
+                                  final email = emailController.text.trim();
+                                  final password =
+                                      passwordController.text.trim();
+
+                                  String? validationError;
+                                  if (name.isEmpty) {
+                                    validationError =
+                                        'يرجى إدخال الاسم الثلاثي';
+                                  } else if (!RegExp(r'^\d{14}$')
+                                      .hasMatch(nationalId)) {
+                                    validationError =
+                                        'الرقم القومي يجب أن يتكون من 14 رقمًا';
+                                  } else if (address.isEmpty) {
+                                    validationError = 'يرجى إدخال العنوان';
+                                  } else if (email.isEmpty ||
+                                      !email.contains('@')) {
+                                    validationError =
+                                        'يرجى إدخال بريد إلكتروني صحيح';
+                                  } else if (password.length < 6) {
+                                    validationError =
+                                        'كلمة المرور يجب أن تكون 6 أحرف على الأقل';
+                                  }
+
+                                  if (validationError != null) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(content: Text(validationError)),
+                                    );
+                                    return;
+                                  }
+
                                   cubit.emitSignupStates(
-                                    name: nameController.text.trim(),
-                                    email: emailController.text.trim(),
-                                    password: passwordController.text.trim(),
-                                    address: addressController.text.trim(),
-                                    nationalId:
-                                        nationalIdController.text.trim(),
+                                    name: name,
+                                    email: email,
+                                    password: password,
+                                    address: address,
+                                    nationalId: nationalId,
                                   );
                                 },
                               ),

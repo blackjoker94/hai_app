@@ -42,7 +42,9 @@ class AuthRepo {
         final defaultName = (credential.user?.displayName?.isNotEmpty == true)
             ? credential.user!.displayName!
             : email.split('@').first;
-        final isAdmin = email.toLowerCase().contains('admin');
+        // Firestore rules deny client self-provisioning with isAdmin: true;
+        // admin roles must be assigned server-side.
+        const isAdmin = false;
         user = User(
           userId: uid,
           isAdmin: isAdmin,

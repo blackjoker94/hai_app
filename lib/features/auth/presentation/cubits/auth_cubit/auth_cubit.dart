@@ -17,6 +17,7 @@ class AuthCubit extends Cubit<AuthState> {
 
     final stopwatch = Stopwatch()..start();
     final loggedIn = await _authRepo.isLoggedIn();
+    if (isClosed) return;
 
     const minDuration = 5200;
     final elapsed = stopwatch.elapsed.inMilliseconds;
@@ -24,6 +25,7 @@ class AuthCubit extends Cubit<AuthState> {
 
     if (remaining > 0) {
       await Future.delayed(Duration(milliseconds: remaining));
+      if (isClosed) return;
     }
 
     emit(loggedIn ? SessionAuthenticated() : SessionUnauthenticated());
@@ -38,8 +40,10 @@ class AuthCubit extends Cubit<AuthState> {
     emit(LoginLoading());
     try {
       final user = await _authRepo.login(email, password);
+      if (isClosed) return;
       emit(LoginSuccess(user));
     } catch (error) {
+      if (isClosed) return;
       emit(LoginError(error is Failure ? error.message : error.toString()));
     }
   }
@@ -62,8 +66,10 @@ class AuthCubit extends Cubit<AuthState> {
         address: address,
         nationalId: nationalId,
       );
+      if (isClosed) return;
       emit(SignupSuccess(user));
     } catch (error) {
+      if (isClosed) return;
       emit(SignupError(error is Failure ? error.message : error.toString()));
     }
   }
@@ -80,8 +86,10 @@ class AuthCubit extends Cubit<AuthState> {
         oldPassword: oldPassword,
         newPassword: newPassword,
       );
+      if (isClosed) return;
       emit(ChangePasswordSuccess());
     } catch (error) {
+      if (isClosed) return;
       emit(ChangePasswordError(error is Failure ? error.message : error.toString()));
     }
   }
@@ -92,8 +100,10 @@ class AuthCubit extends Cubit<AuthState> {
     emit(LogoutLoading());
     try {
       await _authRepo.logout();
+      if (isClosed) return;
       emit(LogoutSuccess());
     } catch (error) {
+      if (isClosed) return;
       emit(SessionUnauthenticated());
     }
   }
