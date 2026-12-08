@@ -3,13 +3,17 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:hai_app/core/di/injection.dart';
+import 'package:hai_app/core/helpers/route_names.dart';
+import 'package:hai_app/core/l10n/app_strings.dart';
+import 'package:hai_app/core/settings/app_settings_cubit.dart';
+import 'package:hai_app/core/settings/app_settings_state.dart';
 import 'package:hai_app/core/styling/app_colors.dart';
 import 'package:hai_app/core/styling/app_images.dart';
 import 'package:hai_app/core/styling/app_padding.dart';
 import 'package:hai_app/core/styling/app_text.dart';
-import 'package:hai_app/core/helpers/route_names.dart';
 import 'package:hai_app/features/auth/presentation/cubits/auth_cubit/auth_cubit.dart';
 import 'package:hai_app/features/auth/presentation/cubits/auth_cubit/auth_state.dart';
+import 'package:hai_app/features/home/presentation/cubit/home_cubit.dart';
 import 'package:hai_app/features/profile/presentation/cubit/profile_cubit.dart';
 import 'package:hai_app/features/profile/presentation/cubit/profile_state.dart';
 
@@ -18,21 +22,36 @@ class ProfileScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return MultiBlocProvider(
-      providers: [
-        BlocProvider(create: (context) => getIt<ProfileCubit>()),
-        BlocProvider(create: (context) => getIt<AuthCubit>()),
-      ],
-      child: BlocListener<AuthCubit, AuthState>(
-        listener: (context, state) {
-          if (state is LogoutSuccess || state is SessionUnauthenticated) {
-            Navigator.pushNamedAndRemoveUntil(
-              context,
-              RouteNames.welcomeBoard,
-              (route) => false,
-            );
-          }
-        },
+    final s = AppStrings.of(context);
+
+    return BlocProvider(
+      create: (context) => getIt<AuthCubit>(),
+      child: MultiBlocListener(
+        listeners: [
+          BlocListener<AuthCubit, AuthState>(
+            listener: (context, state) {
+              if (state is LogoutSuccess || state is SessionUnauthenticated) {
+                Navigator.pushNamedAndRemoveUntil(
+                  context,
+                  RouteNames.welcomeBoard,
+                  (route) => false,
+                );
+              }
+            },
+          ),
+          BlocListener<ProfileCubit, ProfileState>(
+            listenWhen: (prev, curr) =>
+                curr.feedbackMessage != null &&
+                curr.feedbackMessage != prev.feedbackMessage,
+            listener: (context, state) {
+              if (state.feedbackMessage != null) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text(state.feedbackMessage!)),
+                );
+              }
+            },
+          ),
+        ],
         child: Builder(
           builder: (context) {
             return Scaffold(
@@ -44,11 +63,11 @@ class ProfileScreen extends StatelessWidget {
                 child: ListView(
                   padding: EdgeInsets.only(bottom: 110.h),
                   children: [
-                    _buildUserDetailsSection(),
-                    _buildDarkModeSection(),
-                    _buildAccountSection(context),
-                    _buildHelpSection(),
-                    _buildLogoutSection(context),
+                    _buildUserDetailsSection(context, s),
+                    _buildDarkModeSection(s),
+                    _buildAccountSection(context, s),
+                    _buildHelpSection(context, s),
+                    _buildLogoutSection(context, s),
                   ],
                 ),
               ),
@@ -59,7 +78,7 @@ class ProfileScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildDarkModeSection() {
+  Widget _buildDarkModeSection(AppStrings s) {
     return Builder(
       builder: (context) {
         return Padding(
@@ -67,11 +86,15 @@ class ProfileScreen extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              AppText.h2('الشكل:', color: AppColors.h1, fullWidth: false),
+              AppText.h2(
+                s.appearance,
+                color: Theme.of(context).colorScheme.onSurface,
+                fullWidth: false,
+              ),
               SizedBox(height: 16.h),
               Container(
                 decoration: BoxDecoration(
-                  color: AppColors.card,
+                  color: Theme.of(context).cardColor,
                   borderRadius: BorderRadius.circular(16.0),
                 ),
                 width: 343.w,
@@ -80,7 +103,6 @@ class ProfileScreen extends StatelessWidget {
                   child: Padding(
                     padding: AppPadding.allPadding(16),
                     child: Row(
-                      mainAxisAlignment: MainAxisAlignment.end,
                       children: [
                         Padding(
                           padding: AppPadding.bottomPadding(5),
@@ -92,12 +114,11 @@ class ProfileScreen extends StatelessWidget {
                         ),
                         SizedBox(width: 12.w),
                         AppText.x1(
-                          'الوضع الداكن',
-                          color: AppColors.h1,
+                          s.darkMode,
+                          color: Theme.of(context).colorScheme.onSurface,
                           fullWidth: false,
                         ),
-                        Spacer(),
-                        // The Switch Widget connected to Bloc
+                        const Spacer(),
                         _buildCustomSwitch(context),
                       ],
                     ),
@@ -112,13 +133,13 @@ class ProfileScreen extends StatelessWidget {
   }
 
   Widget _buildCustomSwitch(BuildContext context) {
-    return BlocBuilder<ProfileCubit, ProfileState>(
-      builder: (context, state) {
-        bool isActive = state.isDarkMode;
+    return BlocBuilder<AppSettingsCubit, AppSettingsState>(
+      builder: (context, settings) {
+        final isActive = settings.isDarkMode;
 
         return GestureDetector(
           onTap: () {
-            context.read<ProfileCubit>().toggleTheme();
+            context.read<AppSettingsCubit>().toggleDarkMode();
           },
           child: AnimatedContainer(
             duration: const Duration(milliseconds: 300),
@@ -140,7 +161,7 @@ class ProfileScreen extends StatelessWidget {
                   width: 24.0,
                   height: 24.0,
                   decoration: BoxDecoration(
-                    color: AppColors.card,
+                    color: Theme.of(context).cardColor,
                     shape: BoxShape.circle,
                     border: Border.all(color: AppColors.primary, width: 2.0),
                     boxShadow: [
@@ -160,9 +181,7 @@ class ProfileScreen extends StatelessWidget {
     );
   }
 
-  // --- Static Sections (No Logic Change) ---
-
-  Widget _buildUserDetailsSection() {
+  Widget _buildUserDetailsSection(BuildContext context, AppStrings s) {
     return BlocBuilder<ProfileCubit, ProfileState>(
       builder: (context, state) {
         return Container(
@@ -172,7 +191,7 @@ class ProfileScreen extends StatelessWidget {
               end: Alignment.bottomCenter,
               colors: [
                 AppColors.primary.withValues(alpha: 0.6),
-                AppColors.background,
+                Theme.of(context).scaffoldBackgroundColor,
               ],
               stops: const [0, 0.9],
             ),
@@ -204,6 +223,12 @@ class ProfileScreen extends StatelessWidget {
                     bottom: 10,
                     right: 0,
                     child: GestureDetector(
+                      onTap: () => _showEditProfileDialog(
+                        context,
+                        context.read<ProfileCubit>(),
+                        state,
+                        s,
+                      ),
                       child: Container(
                         width: 26.r,
                         height: 26.r,
@@ -224,6 +249,7 @@ class ProfileScreen extends StatelessWidget {
               SizedBox(height: 12.h),
               AppText.h2(
                 state.userName,
+                color: Theme.of(context).colorScheme.onSurface,
                 textAlign: TextAlign.center,
               ),
               SizedBox(height: 6.h),
@@ -245,7 +271,7 @@ class ProfileScreen extends StatelessWidget {
                     fullWidth: false,
                   ),
                   SizedBox(width: 2.w),
-                  AppText.x2('نقطة', color: AppColors.x2, fullWidth: false),
+                  AppText.x2(s.points, color: AppColors.x2, fullWidth: false),
                 ],
               ),
             ],
@@ -255,93 +281,53 @@ class ProfileScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildAccountSection(context) {
+  Widget _buildAccountSection(BuildContext context, AppStrings s) {
     return Padding(
       padding: AppPadding.allPadding(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          AppText.h2('الحساب:', color: AppColors.h1, fullWidth: false),
+          AppText.h2(
+            s.account,
+            color: Theme.of(context).colorScheme.onSurface,
+            fullWidth: false,
+          ),
           SizedBox(height: 16.h),
           Container(
             decoration: BoxDecoration(
-              color: AppColors.card,
+              color: Theme.of(context).cardColor,
               borderRadius: BorderRadius.circular(16.0),
             ),
             width: 343.w,
-            height: 120.h,
-            child: Center(
-              child: Padding(
-                padding: AppPadding.allPadding(16),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    GestureDetector(
-                      child: Padding(
-                        padding: AppPadding.topPadding(7),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.end,
-                          children: [
-                            Padding(
-                              padding: AppPadding.bottomPadding(5),
-                              child: SvgPicture.asset(
-                                AppImages.lang,
-                                width: 16.w,
-                                height: 16.h,
-                              ),
-                            ),
-                            SizedBox(width: 12.w),
-                            AppText.x1(
-                              'اللغه المستخدمه',
-                              color: AppColors.h1,
-                              fullWidth: false,
-                            ),
-                            Spacer(),
-                            SvgPicture.asset(
-                              AppImages.leftArrow,
-                              width: 24.w,
-                              height: 24.h,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    GestureDetector(
-                      behavior: HitTestBehavior.opaque,
-                      onTap: () {
-                        Navigator.pushNamed(context, RouteNames.coupons);
-                      },
-                      child: Padding(
-                        padding: AppPadding.bottomPadding(7),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.end,
-                          children: [
-                            Padding(
-                              padding: AppPadding.bottomPadding(5),
-                              child: SvgPicture.asset(
-                                AppImages.discount,
-                                width: 16.w,
-                                height: 16.h,
-                              ),
-                            ),
-                            SizedBox(width: 12.w),
-                            AppText.x1(
-                              'كوبوناتي',
-                              color: AppColors.h1,
-                              fullWidth: false,
-                            ),
-                            Spacer(),
-                            SvgPicture.asset(
-                              AppImages.leftArrow,
-                              width: 24.w,
-                              height: 24.h,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+            child: Padding(
+              padding: AppPadding.allPadding(16),
+              child: Column(
+                children: [
+                  _ProfileRow(
+                    iconAsset: AppImages.lang,
+                    title: s.language,
+                    onTap: () => _showLanguageSheet(context),
+                  ),
+                  SizedBox(height: 14.h),
+                  _ProfileRow(
+                    iconAsset: AppImages.discount,
+                    title: s.myCoupons,
+                    onTap: () async {
+                      await Navigator.pushNamed(context, RouteNames.coupons);
+                      if (!context.mounted) return;
+                      context.read<ProfileCubit>().loadUserData();
+                      context.read<HomeCubit>().loadHomeData(isRefresh: true);
+                    },
+                  ),
+                  SizedBox(height: 14.h),
+                  _ProfileRow(
+                    iconAsset: AppImages.star,
+                    title: s.leaderboard,
+                    onTap: () {
+                      Navigator.pushNamed(context, RouteNames.leaderboard);
+                    },
+                  ),
+                ],
               ),
             ),
           ),
@@ -350,90 +336,41 @@ class ProfileScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildHelpSection() {
+  Widget _buildHelpSection(BuildContext context, AppStrings s) {
     return Padding(
       padding: AppPadding.allPadding(16),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          AppText.h2('المساعده والدعم:', color: AppColors.h1, fullWidth: false),
+          AppText.h2(
+            s.helpSupport,
+            color: Theme.of(context).colorScheme.onSurface,
+            fullWidth: false,
+          ),
           SizedBox(height: 16.h),
           Container(
             decoration: BoxDecoration(
-              color: AppColors.card,
+              color: Theme.of(context).cardColor,
               borderRadius: BorderRadius.circular(16.0),
             ),
-
             width: 343.w,
-            height: 120.h,
-            child: Center(
-              child: Padding(
-                padding: AppPadding.allPadding(16),
-                child: Column(
-                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                  children: [
-                    GestureDetector(
-                      child: Padding(
-                        padding: AppPadding.topPadding(7),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.end,
-                          children: [
-                            Padding(
-                              padding: AppPadding.bottomPadding(5),
-                              child: SvgPicture.asset(
-                                AppImages.messageQuestion,
-                                width: 16.w,
-                                height: 16.h,
-                              ),
-                            ),
-                            SizedBox(width: 12.w),
-                            AppText.x1(
-                              'الاساله المتكرره',
-                              color: AppColors.h1,
-                              fullWidth: false,
-                            ),
-                            Spacer(),
-                            SvgPicture.asset(
-                              AppImages.leftArrow,
-                              width: 24.w,
-                              height: 24.h,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                    GestureDetector(
-                      child: Padding(
-                        padding: AppPadding.bottomPadding(7),
-                        child: Row(
-                          mainAxisAlignment: MainAxisAlignment.end,
-                          children: [
-                            Padding(
-                              padding: AppPadding.bottomPadding(5),
-                              child: SvgPicture.asset(
-                                AppImages.message,
-                                width: 16.w,
-                                height: 16.h,
-                              ),
-                            ),
-                            SizedBox(width: 12.w),
-                            AppText.x1(
-                              'تواصل مع دعم حي',
-                              color: AppColors.h1,
-                              fullWidth: false,
-                            ),
-                            Spacer(),
-                            SvgPicture.asset(
-                              AppImages.leftArrow,
-                              width: 24.w,
-                              height: 24.h,
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+            child: Padding(
+              padding: AppPadding.allPadding(16),
+              child: Column(
+                children: [
+                  _ProfileRow(
+                    iconAsset: AppImages.messageQuestion,
+                    title: s.faq,
+                    onTap: () => _showFaqSheet(context, s),
+                  ),
+                  SizedBox(height: 14.h),
+                  _ProfileRow(
+                    iconAsset: AppImages.message,
+                    title: s.contactSupport,
+                    onTap: () =>
+                        Navigator.pushNamed(context, RouteNames.chat),
+                  ),
+                ],
               ),
             ),
           ),
@@ -442,7 +379,7 @@ class ProfileScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildLogoutSection(BuildContext context) {
+  Widget _buildLogoutSection(BuildContext context, AppStrings s) {
     return Padding(
       padding: AppPadding.allPadding(16),
       child: BlocBuilder<AuthCubit, AuthState>(
@@ -454,7 +391,7 @@ class ProfileScreen extends StatelessWidget {
                 : () => context.read<AuthCubit>().logout(),
             child: Container(
               decoration: BoxDecoration(
-                color: AppColors.card,
+                color: Theme.of(context).cardColor,
                 borderRadius: BorderRadius.circular(16.0),
               ),
               width: 343.w,
@@ -463,7 +400,6 @@ class ProfileScreen extends StatelessWidget {
                 child: Padding(
                   padding: AppPadding.allPadding(16),
                   child: Row(
-                    mainAxisAlignment: MainAxisAlignment.end,
                     children: [
                       Padding(
                         padding: AppPadding.bottomPadding(5),
@@ -475,11 +411,11 @@ class ProfileScreen extends StatelessWidget {
                       ),
                       SizedBox(width: 12.w),
                       AppText.x1(
-                        'تسجيل الخروج',
-                        color: AppColors.h1,
+                        s.logout,
+                        color: Theme.of(context).colorScheme.onSurface,
                         fullWidth: false,
                       ),
-                      Spacer(),
+                      const Spacer(),
                       isLoggingOut
                           ? SizedBox(
                               width: 20.w,
@@ -500,6 +436,169 @@ class ProfileScreen extends StatelessWidget {
             ),
           );
         },
+      ),
+    );
+  }
+
+  void _showLanguageSheet(BuildContext context) {
+    final settingsCubit = context.read<AppSettingsCubit>();
+    showModalBottomSheet<void>(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (sheetCtx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              title: const Text('العربية'),
+              trailing: settingsCubit.state.localeCode == 'ar'
+                  ? const Icon(Icons.check, color: AppColors.primary)
+                  : null,
+              onTap: () {
+                settingsCubit.setLocale('ar');
+                Navigator.pop(sheetCtx);
+              },
+            ),
+            ListTile(
+              title: const Text('English'),
+              trailing: settingsCubit.state.localeCode == 'en'
+                  ? const Icon(Icons.check, color: AppColors.primary)
+                  : null,
+              onTap: () {
+                settingsCubit.setLocale('en');
+                Navigator.pop(sheetCtx);
+              },
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showEditProfileDialog(
+    BuildContext context,
+    ProfileCubit cubit,
+    ProfileState state,
+    AppStrings s,
+  ) {
+    final nameController = TextEditingController(text: state.userName);
+    final addressController = TextEditingController(text: state.userAddress);
+
+    showDialog<void>(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        title: Text(s.editProfile),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: nameController,
+              decoration: InputDecoration(
+                labelText: s.isEnglish ? 'Name' : 'الاسم',
+              ),
+            ),
+            SizedBox(height: 12.h),
+            TextField(
+              controller: addressController,
+              decoration: InputDecoration(
+                labelText: s.isEnglish ? 'Address' : 'العنوان',
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogCtx),
+            child: Text(s.cancel),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              Navigator.pop(dialogCtx);
+              cubit.updateProfile(
+                name: nameController.text,
+                address: addressController.text,
+              );
+            },
+            style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
+            child: Text(s.save, style: const TextStyle(color: Colors.white)),
+          ),
+        ],
+      ),
+    ).then((_) {
+      nameController.dispose();
+      addressController.dispose();
+    });
+  }
+
+  void _showFaqSheet(BuildContext context, AppStrings s) {
+    showModalBottomSheet<void>(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (sheetCtx) => SafeArea(
+        child: Padding(
+          padding: EdgeInsets.all(20.w),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              AppText.h2(s.faq, fullWidth: false),
+              SizedBox(height: 12.h),
+              Text(
+                s.isEnglish
+                    ? '• How do I earn points?\nYou earn +25 points for each new report and +10 points when confirming a nearby open issue.\n\n• How do I redeem rewards?\nOpen "My Coupons" to exchange points for vouchers.'
+                    : '• كيف أحصل على النقاط؟\nتحصل على 25 نقطة عند إرسال بلاغ جديد، و10 نقاط عند تأكيد مشكلة قائمة بالقرب منك.\n\n• كيف أستبدل نقاطي؟\nمن خلال صفحة "كوبوناتي" يمكنك استبدال النقاط بقسائم خصم وتذاكر.',
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}
+
+class _ProfileRow extends StatelessWidget {
+  final String iconAsset;
+  final String title;
+  final VoidCallback onTap;
+
+  const _ProfileRow({
+    required this.iconAsset,
+    required this.title,
+    required this.onTap,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return GestureDetector(
+      behavior: HitTestBehavior.opaque,
+      onTap: onTap,
+      child: Row(
+        children: [
+          Padding(
+            padding: AppPadding.bottomPadding(3),
+            child: SvgPicture.asset(
+              iconAsset,
+              width: 16.w,
+              height: 16.h,
+            ),
+          ),
+          SizedBox(width: 12.w),
+          AppText.x1(
+            title,
+            color: Theme.of(context).colorScheme.onSurface,
+            fullWidth: false,
+          ),
+          const Spacer(),
+          SvgPicture.asset(
+            AppImages.leftArrow,
+            width: 24.w,
+            height: 24.h,
+          ),
+        ],
       ),
     );
   }

@@ -20,12 +20,10 @@ class ProfileCubit extends Cubit<ProfileState> {
     loadUserData();
   }
 
-  void toggleTheme() {
-    emit(state.copyWith(isDarkMode: !state.isDarkMode));
-  }
-
   Future<void> loadUserData() async {
     var userName = await _storage.read(key: 'user_name') ?? 'المستخدم';
+    if (isClosed) return;
+    var userAddress = await _storage.read(key: 'user_address') ?? '';
     if (isClosed) return;
     var pointsStr = await _storage.read(key: 'user_points') ?? '0';
     if (isClosed) return;
@@ -40,8 +38,10 @@ class ProfileCubit extends Cubit<ProfileState> {
         if (data != null) {
           points = (data['points'] as num?)?.toInt() ?? points;
           userName = data['name'] as String? ?? userName;
+          userAddress = data['address'] as String? ?? userAddress;
           await _storage.write(key: 'user_points', value: points.toString());
           await _storage.write(key: 'user_name', value: userName);
+          await _storage.write(key: 'user_address', value: userAddress);
         }
       } catch (_) {}
     }
@@ -51,8 +51,61 @@ class ProfileCubit extends Cubit<ProfileState> {
 
     emit(state.copyWith(
       userName: userName,
+      userAddress: userAddress,
       userRank: hero.currentRank,
       points: points,
+      clearFeedback: true,
     ));
+  }
+
+  Future<void> updateProfile({
+    required String name,
+    required String address,
+  }) async {
+    final trimmedName = name.trim();
+    final trimmedAddress = address.trim();
+    if (trimmedName.isEmpty) {
+      emit(state.copyWith(feedbackMessage: 'يرجى إدخال الاسم'));
+      return;
+    }
+
+    emit(state.copyWith(isSaving: true, clearFeedback: true));
+    try {
+      final uid = _authService.currentUserId;
+      if (uid != null) {
+        await _firestore.collection('users').doc(uid).update({
+          'name': trimmedName,
+          'address': trimmedAddress,
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+        try {
+          await _firestore.collection('leaderboard').doc(uid).set({
+            'name': trimmedName,
+            'points': state.points,
+            'rank': state.userRank,
+            'updatedAt': FieldValue.serverTimestamp(),
+          }, SetOptions(merge: true));
+        } catch (_) {
+          // Best-effort leaderboard sync
+        }
+      }
+
+      await _storage.write(key: 'user_name', value: trimmedName);
+      await _storage.write(key: 'user_address', value: trimmedAddress);
+      if (isClosed) return;
+
+      emit(state.copyWith(
+        userName: trimmedName,
+        userAddress: trimmedAddress,
+        isSaving: false,
+        feedbackMessage: 'تم تحديث البيانات بنجاح',
+      ));
+    } catch (e) {
+      if (isClosed) return;
+      emit(state.copyWith(
+        isSaving: false,
+        feedbackMessage: 'تعذّر تحديث البيانات، يرجى المحاولة لاحقًا',
+      ));
+    }
   }
 }
