@@ -27,7 +27,7 @@ class CloudinaryService {
         data: formData,
       );
 
-      if (response.statusCode == 200 && response.data != null) {
+      if (response.statusCode == 200 && response.data is Map) {
         final secureUrl = response.data['secure_url'] as String?;
         if (secureUrl != null && secureUrl.isNotEmpty) {
           return secureUrl;
@@ -35,7 +35,10 @@ class CloudinaryService {
       }
       throw const ServerFailure('تعذّر رفع الصورة إلى السحابة، يرجى المحاولة لاحقًا');
     } on DioException catch (e) {
-      final message = e.response?.data?['error']?['message'] ?? e.message;
+      final data = e.response?.data;
+      final errorMap = data is Map ? data['error'] : null;
+      final errorMessage = errorMap is Map ? errorMap['message'] : null;
+      final message = errorMessage ?? e.message ?? 'خطأ غير معروف';
       throw ServerFailure('فشل رفع الصورة: $message');
     } catch (e) {
       if (e is Failure) rethrow;

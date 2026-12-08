@@ -31,8 +31,10 @@ Failure mapDioException(DioException e) {
         return const ServerFailure("Server error");
       }
 
+      final data = e.response?.data;
+      final serverMessage = data is Map ? data['message']?.toString() : null;
       return ServerFailure(
-        e.response?.data['message'] ?? "Unexpected server error",
+        serverMessage ?? "Unexpected server error",
       );
 
     case DioExceptionType.connectionError:
