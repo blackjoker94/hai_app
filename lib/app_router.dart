@@ -28,7 +28,9 @@ class AppRouter {
       case RouteNames.homeRoot:
         return MaterialPageRoute(builder: (_) => const HomeRoot());
       case RouteNames.chat:
-        final args = settings.arguments as Map<String, dynamic>?; // ← FIX
+        final args = settings.arguments is Map<String, dynamic>
+            ? settings.arguments as Map<String, dynamic>
+            : null;
         return MaterialPageRoute(
           builder: (_) =>
               ChatScreen(reportLabel: args?['reportLabel'] as String?),

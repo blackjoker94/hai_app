@@ -1,31 +1,62 @@
-// This is a basic Flutter widget test.
-//
-// To perform an interaction with a widget in your test, use the WidgetTester
-// utility in the flutter_test package. For example, you can send tap and scroll
-// gestures. You can also use WidgetTester to find child widgets in the widget
-// tree, read text, and verify that the values of widget properties are correct.
-
 import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hai_app/app_router.dart';
-
-import 'package:hai_app/main.dart';
+import 'package:hai_app/core/helpers/route_names.dart';
 
 void main() {
-  testWidgets('Counter increments smoke test', (WidgetTester tester) async {
-    // Build our app and trigger a frame.
-    await tester.pumpWidget( HaiApp(appRouter: AppRouter(),));
+  group('AppRouter', () {
+    final router = AppRouter();
 
-    // Verify that our counter starts at 0.
-    expect(find.text('0'), findsOneWidget);
-    expect(find.text('1'), findsNothing);
+    test('returns MaterialPageRoute for known routes', () {
+      for (final routeName in [
+        RouteNames.splash,
+        RouteNames.welcomeBoard,
+        RouteNames.login,
+        RouteNames.signup,
+        RouteNames.idCard,
+        RouteNames.homeRoot,
+        RouteNames.notifications,
+        RouteNames.myReports,
+        RouteNames.coupons,
+        RouteNames.posts,
+      ]) {
+        final route = router.generateRoute(RouteSettings(name: routeName));
+        expect(route, isA<MaterialPageRoute<dynamic>>(), reason: routeName);
+      }
+    });
 
-    // Tap the '+' icon and trigger a frame.
-    await tester.tap(find.byIcon(Icons.add));
-    await tester.pump();
+    test('handles chat route with valid map arguments without throwing', () {
+      final route = router.generateRoute(
+        const RouteSettings(
+          name: RouteNames.chat,
+          arguments: {'reportLabel': 'قمامة'},
+        ),
+      );
+      expect(route, isA<MaterialPageRoute<dynamic>>());
+    });
 
-    // Verify that our counter has incremented.
-    expect(find.text('0'), findsNothing);
-    expect(find.text('1'), findsOneWidget);
+    test('handles chat route with invalid non-map arguments without throwing TypeError', () {
+      final route = router.generateRoute(
+        const RouteSettings(
+          name: RouteNames.chat,
+          arguments: 'unexpected_string_arg',
+        ),
+      );
+      expect(route, isA<MaterialPageRoute<dynamic>>());
+    });
+
+    testWidgets('returns 404 page for unknown routes', (tester) async {
+      final route = router.generateRoute(
+        const RouteSettings(name: '/does-not-exist'),
+      ) as MaterialPageRoute<dynamic>;
+
+      await tester.pumpWidget(
+        MaterialApp(
+          home: Builder(builder: (context) => route.builder(context)),
+        ),
+      );
+
+      expect(find.text('404 - Page not found'), findsOneWidget);
+    });
   });
 }

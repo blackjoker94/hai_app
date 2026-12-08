@@ -24,7 +24,11 @@ Future<void> main() async {
   await Hive.initFlutter();
   await Hive.openBox('cached');
   await Hive.openBox('authBox');
-  await getIt<ClassificationService>().loadModel();
+  try {
+    await getIt<ClassificationService>().loadModel();
+  } catch (e) {
+    debugPrint('Failed to preload classification model: $e');
+  }
 
   runApp(HaiApp(appRouter: AppRouter()));
 }
