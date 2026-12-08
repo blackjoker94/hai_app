@@ -1,15 +1,15 @@
 import React, { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { signInWithEmailAndPassword } from 'firebase/auth';
-import { doc, getDoc } from 'firebase/firestore';
-import { auth, db } from '../firebase';
+import { useAuth } from '../context/AuthContext';
 import './Login.css';
 
 const Login = () => {
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
+  const [rememberMe, setRememberMe] = useState(false);
   const [error, setError] = useState('');
   const [isLoading, setIsLoading] = useState(false);
+  const { login } = useAuth();
   const navigate = useNavigate();
 
   const handleLogin = async (e) => {
@@ -18,20 +18,13 @@ const Login = () => {
     setIsLoading(true);
 
     try {
-      const credential = await signInWithEmailAndPassword(auth, identifier.trim(), password);
-      const uid = credential.user.uid;
-
-      // Check isAdmin in Firestore
-      const userDoc = await getDoc(doc(db, 'users', uid));
-      if (userDoc.exists() && userDoc.data().isAdmin === true) {
-        navigate('/');
-      } else {
-        await auth.signOut();
-        setError('عفواً، ليس لديك صلاحية الوصول للوحة التحكم');
-      }
+      await login(identifier, password, rememberMe);
+      navigate('/', { replace: true });
     } catch (err) {
       console.error('Login error:', err);
-      if (
+      if (err.code === 'auth/not-admin') {
+        setError('عفواً، ليس لديك صلاحية الوصول للوحة التحكم');
+      } else if (
         err.code === 'auth/user-not-found' ||
         err.code === 'auth/wrong-password' ||
         err.code === 'auth/invalid-credential'
@@ -41,8 +34,10 @@ const Login = () => {
         setError('صيغة البريد الإلكتروني غير صحيحة');
       } else if (err.code === 'auth/too-many-requests') {
         setError('تم حظر المحاولات مؤقتاً لكثرة المحاولات الخاطئة. حاول لاحقاً');
+      } else if (err.code === 'auth/network-request-failed') {
+        setError('تعذر الاتصال بالخادم، يرجى التحقق من اتصالك بالإنترنت');
       } else {
-        setError('بيانات الدخول غير صحيحة');
+        setError('حدث خطأ أثناء تسجيل الدخول، يرجى المحاولة مرة أخرى');
       }
     } finally {
       setIsLoading(false);
@@ -86,7 +81,12 @@ const Login = () => {
 
           <div className="remember-option">
              <label htmlFor="remember">تذكرني لاحقاً</label>
-             <input type="checkbox" id="remember" />
+             <input
+               type="checkbox"
+               id="remember"
+               checked={rememberMe}
+               onChange={(e) => setRememberMe(e.target.checked)}
+             />
           </div>
         </form>
       </div>
