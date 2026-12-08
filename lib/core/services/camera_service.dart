@@ -11,6 +11,7 @@ class CameraService with WidgetsBindingObserver {
   List<CameraDescription> _cameras = const [];
   CameraLensDirection _desiredLens = CameraLensDirection.back;
   bool _resumedReinitPending = false;
+  bool _observerRegistered = false;
 
   Future<void> initialize({
     CameraLensDirection lens = CameraLensDirection.back,
@@ -18,7 +19,10 @@ class CameraService with WidgetsBindingObserver {
     bool enableAudio = false,
     ImageFormatGroup format = ImageFormatGroup.yuv420,
   }) async {
-    WidgetsBinding.instance.addObserver(this);
+    if (!_observerRegistered) {
+      WidgetsBinding.instance.addObserver(this);
+      _observerRegistered = true;
+    }
     _desiredLens = lens;
 
     try {
@@ -89,6 +93,16 @@ class CameraService with WidgetsBindingObserver {
   /// Lifecycle hook: dispose camera on pause, re-init on resume
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) {
+      if (_resumedReinitPending) {
+        // Attempt re-init with previous desired settings
+        // Ignore errors here; let UI trigger manual re-try if needed
+        _resumedReinitPending = false;
+        initialize(lens: _desiredLens).catchError((_) {});
+      }
+      return;
+    }
+
     final c = _controller;
     if (c == null) return;
 
@@ -96,18 +110,15 @@ class CameraService with WidgetsBindingObserver {
       // Free camera for other apps / OS
       _safeDispose();
       _resumedReinitPending = true;
-    } else if (state == AppLifecycleState.resumed) {
-      if (_resumedReinitPending) {
-        // Attempt re-init with previous desired settings
-        // Ignore errors here; let UI trigger manual re-try if needed
-        initialize(lens: _desiredLens).catchError((_) {});
-        _resumedReinitPending = false;
-      }
     }
   }
 
   Future<void> dispose() async {
-    WidgetsBinding.instance.removeObserver(this);
+    if (_observerRegistered) {
+      WidgetsBinding.instance.removeObserver(this);
+      _observerRegistered = false;
+    }
+    _resumedReinitPending = false;
     await _safeDispose();
     _cameras = const [];
   }

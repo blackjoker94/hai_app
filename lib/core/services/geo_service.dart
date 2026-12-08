@@ -52,6 +52,7 @@ class GeoService {
         accuracy: accuracy,
         distanceFilter: 0,
         intervalDuration: const Duration(seconds: 10),
+        timeLimit: timeLimit,
       );
     } else if (defaultTargetPlatform == TargetPlatform.iOS ||
         defaultTargetPlatform == TargetPlatform.macOS) {
@@ -61,17 +62,23 @@ class GeoService {
         distanceFilter: 0,
         pauseLocationUpdatesAutomatically: true,
         showBackgroundLocationIndicator: false,
+        timeLimit: timeLimit,
       );
     } else if (kIsWeb) {
-      settings = const LocationSettings(accuracy: LocationAccuracy.high);
+      settings = LocationSettings(
+        accuracy: LocationAccuracy.high,
+        timeLimit: timeLimit,
+      );
     } else {
-      settings = LocationSettings(accuracy: accuracy);
+      settings = LocationSettings(
+        accuracy: accuracy,
+        timeLimit: timeLimit,
+      );
     }
 
     try {
       return await Geolocator.getCurrentPosition(
         locationSettings: settings,
-        timeLimit: timeLimit,
       );
     } on TimeoutException {
       return null;
