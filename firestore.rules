@@ -15,9 +15,21 @@ service cloud.firestore {
     //   - nationalId: string (<= 30 chars)
     //   - address: string (<= 300 chars)
     //   - email: string (<= 254 chars)
-    //   - points: int (>= 0; starts at 0, owner update limited to unchanged or +25)
+    //   - points: int (>= 0; starts at 0; owner update limited to unchanged, +25, +10, or decrease >= 0)
     //   - createdAt: timestamp (immutable after creation)
     //   - updatedAt: timestamp (optional)
+    //
+    // Subcollection: users/{userId}/coupons
+    // Document ID: {couponId}
+    // Fields:
+    //   - offerId: string (required, 1..100 chars)
+    //   - title: string (required, 1..150 chars)
+    //   - code: string (required, 1..50 chars)
+    //   - costPoints: int (required, > 0)
+    //   - discountLabel: string (required, <= 50 chars)
+    //   - expiresAt: timestamp or string (required, <= 50 chars if string)
+    //   - redeemedAt: timestamp or string (required, <= 50 chars if string)
+    //   (immutable after creation: updates disabled, delete admin-only)
     //
     // Collection: posts
     // Document ID: {postId} (auto-generated)
@@ -26,16 +38,50 @@ service cloud.firestore {
     //   - imageUrl: string (required on create, 1..2048 chars)
     //   - location: map (required on create, { lat: number [-90..90], long: number [-180..180] })
     //   - district: string (optional, <= 100 chars)
+    //   - description: string (optional, <= 500 chars)
+    //   - severity: string (optional, in ['low', 'medium', 'critical'])
+    //   - department: string (optional, <= 100 chars)
+    //   - afterImageUrl: string (optional, <= 2048 chars)
+    //   - upvotes: int (optional, >= 0)
+    //   - aiFeedback: map (optional, keys only ['aiPredictedLabel', 'aiConfidence', 'userSelectedLabel', 'wasCorrected'])
     //   - status: string (required on create == 'قيد المراجعه'; admin updates in ['قيد المراجعه', 'تحت التصليح', 'تم التصليح']; immutable by creator)
     //   - creatorId: string (required on create == request.auth.uid; immutable by creator)
     //   - creatorName: string (required on create, <= 100 chars)
     //   - createdAt: timestamp (immutable by creator)
     //   - updatedAt: timestamp (optional)
     //
+    // Collection: leaderboard
+    // Document ID: {userId} (public-safe, ZERO PII)
+    // Fields:
+    //   - name: string (required, 1..100 chars)
+    //   - points: int (required, >= 0; owner update limited to unchanged, +25, +10, or decrease >= 0)
+    //   - rank: string (optional, <= 50 chars)
+    //   - updatedAt: timestamp (optional)
+    //
+    // Collection: active_issues
+    // Document ID: {issueId} (public-safe duplicate-detection summary, ZERO PII)
+    // Fields:
+    //   - category: string (required, 1..50 chars)
+    //   - title: string (required, 1..100 chars)
+    //   - district: string (required, <= 100 chars)
+    //   - lat: number (required, -90..90)
+    //   - long: number (required, -180..180)
+    //   - status: string (required on create == 'قيد المراجعه'; valid statuses ['قيد المراجعه', 'تحت التصليح', 'تم التصليح'])
+    //   - severity: string (optional, in ['low', 'medium', 'critical'])
+    //   - upvotes: int (required, == 1 on create, +1 per unique upvote)
+    //   - upvotedBy: list (required, [request.auth.uid] on create, unique UIDs appended on upvote)
+    //   - createdAt: timestamp (optional)
+    //   - updatedAt: timestamp (optional)
+    //
     // Collection: employees
     // Document ID: {empId}
     // Fields:
-    //   - name, district, role, tasks, status, statusType (read by authenticated dashboard/app users; written only by admins)
+    //   - name, district, role, tasks, status, statusType (read by authenticated users; written only by admins)
+    //
+    // Collection: news
+    // Document ID: {newsId}
+    // Fields:
+    //   - municipal news items (read by authenticated users; written only by admins)
     //
     // ===============================================================
 
@@ -92,6 +138,18 @@ service cloud.firestore {
              (!('updatedAt' in data) || data.updatedAt is timestamp);
     }
 
+    function isValidCoupon(data) {
+      return hasOnlyAllowedFields(['offerId', 'title', 'code', 'costPoints', 'discountLabel', 'expiresAt', 'redeemedAt']) &&
+             hasRequiredFields(['offerId', 'title', 'code', 'costPoints', 'discountLabel', 'expiresAt', 'redeemedAt']) &&
+             data.offerId is string && data.offerId.size() > 0 && data.offerId.size() <= 100 &&
+             data.title is string && data.title.size() > 0 && data.title.size() <= 150 &&
+             data.code is string && data.code.size() > 0 && data.code.size() <= 50 &&
+             data.costPoints is int && data.costPoints > 0 &&
+             data.discountLabel is string && data.discountLabel.size() <= 50 &&
+             (data.expiresAt is timestamp || (data.expiresAt is string && data.expiresAt.size() > 0 && data.expiresAt.size() <= 50)) &&
+             (data.redeemedAt is timestamp || (data.redeemedAt is string && data.redeemedAt.size() > 0 && data.redeemedAt.size() <= 50));
+    }
+
     function isValidLocation(loc) {
       return loc is map &&
              loc.lat is number &&
@@ -105,6 +163,20 @@ service cloud.firestore {
              status in ['قيد المراجعه', 'تحت التصليح', 'تم التصليح'];
     }
 
+    function isValidSeverity(severity) {
+      return severity is string &&
+             severity in ['low', 'medium', 'critical'];
+    }
+
+    function isValidAiFeedback(fb) {
+      return fb is map &&
+             fb.keys().hasOnly(['aiPredictedLabel', 'aiConfidence', 'userSelectedLabel', 'wasCorrected']) &&
+             (!('aiPredictedLabel' in fb) || (fb.aiPredictedLabel is string && fb.aiPredictedLabel.size() <= 100)) &&
+             (!('aiConfidence' in fb) || (fb.aiConfidence is number && fb.aiConfidence >= 0 && fb.aiConfidence <= 100)) &&
+             (!('userSelectedLabel' in fb) || (fb.userSelectedLabel is string && fb.userSelectedLabel.size() <= 100)) &&
+             (!('wasCorrected' in fb) || fb.wasCorrected is bool);
+    }
+
     function isValidPost(data) {
       return (!('title' in data) || (data.title is string && data.title.size() > 0 && data.title.size() <= 100)) &&
              (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() > 0 && data.imageUrl.size() <= 2048)) &&
@@ -112,7 +184,46 @@ service cloud.firestore {
              (!('creatorName' in data) || (data.creatorName is string && data.creatorName.size() <= 100)) &&
              (!('location' in data) || isValidLocation(data.location)) &&
              (!('district' in data) || (data.district is string && data.district.size() <= 100)) &&
+             (!('description' in data) || (data.description is string && data.description.size() <= 500)) &&
+             (!('severity' in data) || isValidSeverity(data.severity)) &&
+             (!('department' in data) || (data.department is string && data.department.size() <= 100)) &&
+             (!('afterImageUrl' in data) || (data.afterImageUrl is string && data.afterImageUrl.size() <= 2048)) &&
+             (!('upvotes' in data) || (data.upvotes is int && data.upvotes >= 0)) &&
+             (!('aiFeedback' in data) || isValidAiFeedback(data.aiFeedback)) &&
              (!('status' in data) || (data.status is string && data.status.size() <= 50)) &&
+             (!('createdAt' in data) || data.createdAt is timestamp) &&
+             (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidLeaderboardEntry(data) {
+      return hasOnlyAllowedFields(['name', 'points', 'rank', 'updatedAt']) &&
+             hasRequiredFields(['name', 'points']) &&
+             data.name is string && data.name.size() > 0 && data.name.size() <= 100 &&
+             data.points is int && data.points >= 0 &&
+             (!('rank' in data) || (data.rank is string && data.rank.size() <= 50)) &&
+             (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidActiveIssue(data) {
+      return hasOnlyAllowedFields([
+               'category', 'title', 'district', 'lat', 'long',
+               'status', 'severity', 'upvotes', 'upvotedBy',
+               'createdAt', 'updatedAt'
+             ]) &&
+             hasRequiredFields([
+               'category', 'title', 'district', 'lat', 'long',
+               'status', 'upvotes', 'upvotedBy'
+             ]) &&
+             data.category is string && data.category.size() > 0 && data.category.size() <= 50 &&
+             data.title is string && data.title.size() > 0 && data.title.size() <= 100 &&
+             data.district is string && data.district.size() <= 100 &&
+             data.lat is number && data.lat >= -90 && data.lat <= 90 &&
+             data.long is number && data.long >= -180 && data.long <= 180 &&
+             isValidPostStatus(data.status) &&
+             (!('severity' in data) || isValidSeverity(data.severity)) &&
+             data.upvotes is int && data.upvotes >= 0 &&
+             data.upvotedBy is list && data.upvotedBy.size() <= 10000 &&
+             (!('createdAt' in data) || data.createdAt is timestamp) &&
              (!('updatedAt' in data) || data.updatedAt is timestamp);
     }
 
@@ -133,24 +244,30 @@ service cloud.firestore {
 
       // User can update their own profile:
       // 1. Cannot self-promote to admin or change createdAt
-      // 2. Points can only remain unchanged OR increment by exactly +25
-      //    NOTE: Client-side +25 points increment is allowed because PostRepo.createPost uses
-      //    a client WriteBatch on the Spark plan without Cloud Functions. Moving report
-      //    creation/rewards to Cloud Functions (Blaze plan) would be required to fully
-      //    prevent client-side point farming.
+      // 2. Points can remain unchanged, increment by +25 (new report) or +10 (duplicate upvote),
+      //    or decrease to >= 0 (coupon redemption).
+      //    NOTE: Client-side point adjustments are allowed because the app runs on the Spark plan
+      //    without Cloud Functions. Moving rewards/redemptions to Cloud Functions (Blaze plan)
+      //    would be required to fully prevent client-side point manipulation.
       // Admins can update any user without restrictions
       allow update: if isAuthenticated() && (
         (
           request.auth.uid == userId &&
           isValidUser(request.resource.data) &&
-          areImmutableFieldsUnchanged(['createdAt']) &&
+          areImmutableFieldsUnchanged(['createdAt', 'isAdmin']) &&
           request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'nationalId', 'address', 'email', 'points', 'updatedAt']) &&
           (!('name' in resource.data) || 'name' in request.resource.data) &&
           (!('email' in resource.data) || 'email' in request.resource.data) &&
+          (!('points' in resource.data) || 'points' in request.resource.data) &&
           request.resource.data.get('isAdmin', false) == resource.data.get('isAdmin', false) &&
           (
             request.resource.data.get('points', 0) == resource.data.get('points', 0) ||
-            request.resource.data.get('points', 0) == resource.data.get('points', 0) + 25
+            request.resource.data.get('points', 0) == resource.data.get('points', 0) + 25 ||
+            request.resource.data.get('points', 0) == resource.data.get('points', 0) + 10 ||
+            (
+              request.resource.data.get('points', 0) < resource.data.get('points', 0) &&
+              request.resource.data.get('points', 0) >= 0
+            )
           )
         ) ||
         isAdmin()
@@ -158,6 +275,22 @@ service cloud.firestore {
 
       // Only admins can delete user records
       allow delete: if isAdmin();
+
+      // ── USER COUPONS SUBCOLLECTION ──────────────────────────────
+      match /coupons/{couponId} {
+        // Owner or admin can read redeemed coupons
+        allow read: if isOwner(userId) || isAdmin();
+
+        // Owner can create a redeemed coupon; schema strictly enforced
+        allow create: if isOwner(userId) &&
+                         isValidCoupon(request.resource.data);
+
+        // Coupons are immutable once redeemed
+        allow update: if false;
+
+        // Only admins can delete coupon records
+        allow delete: if isAdmin();
+      }
     }
 
     // ── POSTS (Citizen Reports) ───────────────────────────────────
@@ -167,7 +300,12 @@ service cloud.firestore {
 
       // Authenticated users can create a post bound to their own uid with initial status 'قيد المراجعه'
       allow create: if isAuthenticated() &&
-                       hasOnlyAllowedFields(['title', 'imageUrl', 'location', 'district', 'status', 'creatorId', 'creatorName', 'createdAt', 'updatedAt']) &&
+                       hasOnlyAllowedFields([
+                         'title', 'imageUrl', 'location', 'district',
+                         'status', 'creatorId', 'creatorName', 'createdAt', 'updatedAt',
+                         'description', 'severity', 'department', 'afterImageUrl',
+                         'upvotes', 'aiFeedback'
+                       ]) &&
                        hasRequiredFields(['title', 'imageUrl', 'location', 'status', 'creatorId', 'creatorName']) &&
                        isValidPost(request.resource.data) &&
                        request.resource.data.location.keys().hasOnly(['lat', 'long']) &&
@@ -176,7 +314,7 @@ service cloud.firestore {
                        (!('createdAt' in request.resource.data) || request.resource.data.createdAt is timestamp);
 
       // Admins can update posts (status changes restricted to allowed enum values);
-      // Creators can update their own posts but cannot change status, creatorId, or createdAt
+      // Creators can update their own posts but cannot change status, creatorId, createdAt, afterImageUrl, or upvotes
       allow update: if isAuthenticated() && (
         (
           isAdmin() &&
@@ -187,7 +325,10 @@ service cloud.firestore {
         (
           resource.data.creatorId == request.auth.uid &&
           isValidPost(request.resource.data) &&
-          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title', 'imageUrl', 'location', 'district', 'creatorName', 'updatedAt']) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly([
+            'title', 'imageUrl', 'location', 'district', 'creatorName',
+            'updatedAt', 'description', 'severity', 'department', 'aiFeedback'
+          ]) &&
           !request.resource.data.diff(resource.data).affectedKeys().hasAny(['status', 'creatorId', 'createdAt']) &&
           (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['location']) ||
            request.resource.data.location.keys().hasOnly(['lat', 'long'])) &&
@@ -202,12 +343,76 @@ service cloud.firestore {
       allow delete: if isAuthenticated() && (resource.data.creatorId == request.auth.uid || isAdmin());
     }
 
+    // ── LEADERBOARD (Public-Safe, Zero PII) ───────────────────────
+    match /leaderboard/{userId} {
+      // Any authenticated user can read leaderboard entries
+      allow read: if isAuthenticated();
+
+      // Owner can create their own leaderboard entry with validated fields
+      allow create: if isOwner(userId) &&
+                       isValidLeaderboardEntry(request.resource.data);
+
+      // Admin or owner can update leaderboard entry with valid points transitions
+      allow update: if (isAdmin() && isValidLeaderboardEntry(request.resource.data)) || (
+        isOwner(userId) &&
+        isValidLeaderboardEntry(request.resource.data) &&
+        (
+          request.resource.data.points == resource.data.points ||
+          request.resource.data.points == resource.data.points + 25 ||
+          request.resource.data.points == resource.data.points + 10 ||
+          request.resource.data.points < resource.data.points
+        )
+      );
+
+      // Only admins can delete leaderboard entries
+      allow delete: if isAdmin();
+    }
+
+    // ── ACTIVE ISSUES (Public-Safe Duplicate Detection, Zero PII) ─
+    match /active_issues/{issueId} {
+      // Any authenticated user can read active issues for duplicate detection
+      allow read: if isAuthenticated();
+
+      // Any authenticated user can create an initial active issue with 1 upvote from themselves
+      allow create: if isAuthenticated() &&
+                       isValidActiveIssue(request.resource.data) &&
+                       request.resource.data.status == 'قيد المراجعه' &&
+                       request.resource.data.upvotes == 1 &&
+                       request.resource.data.upvotedBy.size() == 1 &&
+                       request.auth.uid in request.resource.data.upvotedBy;
+
+      // Admins can update any validated active issue field;
+      // Authenticated users can only upvote once (+1 upvotes, append own uid to upvotedBy, optional updatedAt)
+      allow update: if (isAdmin() && isValidActiveIssue(request.resource.data)) || (
+        isAuthenticated() &&
+        isValidActiveIssue(request.resource.data) &&
+        request.resource.data.diff(resource.data).affectedKeys().hasOnly(['upvotes', 'upvotedBy', 'updatedAt']) &&
+        request.resource.data.upvotes == resource.data.upvotes + 1 &&
+        !(request.auth.uid in resource.data.upvotedBy) &&
+        request.auth.uid in request.resource.data.upvotedBy &&
+        request.resource.data.upvotedBy.size() == resource.data.upvotedBy.size() + 1 &&
+        request.resource.data.upvotedBy.hasAll(resource.data.upvotedBy)
+      );
+
+      // Only admins can delete active issues
+      allow delete: if isAdmin();
+    }
+
     // ── EMPLOYEES ─────────────────────────────────────────────────
     match /employees/{empId} {
       // Any authenticated user can read employee profiles
       allow read: if isAuthenticated();
 
       // Only admins can create, update, or delete municipal employees
+      allow write: if isAdmin();
+    }
+
+    // ── NEWS ──────────────────────────────────────────────────────
+    match /news/{newsId} {
+      // Any authenticated user can read municipal news
+      allow read: if isAuthenticated();
+
+      // Only admins can create, update, or delete municipal news
       allow write: if isAdmin();
     }
 

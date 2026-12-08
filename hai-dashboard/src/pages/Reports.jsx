@@ -75,6 +75,10 @@ const Reports = () => {
         status: newStatus,
         updatedAt: serverTimestamp(),
       });
+      await updateDoc(doc(db, 'active_issues', postId), {
+        status: newStatus,
+        updatedAt: serverTimestamp(),
+      }).catch(() => {});
       setReportsData((prev) =>
         prev.map((p) => (p._id === postId ? { ...p, status: newStatus } : p)),
       );
