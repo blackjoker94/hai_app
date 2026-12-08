@@ -7,8 +7,14 @@ import 'package:hai_app/features/chat/data/model/chat_message.dart';
 import 'package:hai_app/features/chat/presentation/cubit/chat_state.dart';
 
 class ChatCubit extends Cubit<ChatState> {
-  final String _apiKey =
-      dotenv.isInitialized ? (dotenv.env['GROQ_API_KEY'] ?? '') : '';
+  final http.Client _httpClient;
+  final bool _ownsHttpClient;
+  final String? _apiKeyOverride;
+  final Duration _requestTimeout;
+
+  String get _apiKey =>
+      _apiKeyOverride ??
+      (dotenv.isInitialized ? (dotenv.env['GROQ_API_KEY'] ?? '') : '');
 
   static const _groqEndpoint =
       'https://api.groq.com/openai/v1/chat/completions';
@@ -30,11 +36,20 @@ class ChatCubit extends Cubit<ChatState> {
 
   final List<ChatMessage> _messages = [];
 
-  ChatCubit() : super(const ChatLoading());
+  ChatCubit({
+    http.Client? httpClient,
+    String? apiKey,
+    Duration requestTimeout = const Duration(seconds: 25),
+  })  : _httpClient = httpClient ?? http.Client(),
+        _ownsHttpClient = httpClient == null,
+        _apiKeyOverride = apiKey,
+        _requestTimeout = requestTimeout,
+        super(const ChatLoading());
 
   Future<void> loadChat({String? reportLabel}) async {
     emit(const ChatLoading());
     await Future.delayed(const Duration(milliseconds: 400));
+    if (isClosed) return;
 
     _messages.clear();
     _conversationHistory.removeWhere((m) => m['role'] != 'system');
@@ -66,6 +81,7 @@ class ChatCubit extends Cubit<ChatState> {
             .add({'role': 'user', 'content': contextPrompt});
 
         final reply = await _callGroq();
+        if (isClosed) return;
 
         _conversationHistory
             .add({'role': 'assistant', 'content': reply});
@@ -73,6 +89,11 @@ class ChatCubit extends Cubit<ChatState> {
         _messages
             .add(ChatMessage(text: reply, isUser: false, time: _now()));
       } catch (e) {
+        if (isClosed) return;
+        if (_conversationHistory.isNotEmpty &&
+            _conversationHistory.last['role'] == 'user') {
+          _conversationHistory.removeLast();
+        }
         _messages.add(ChatMessage(
           text: 'تم استلام بلاغك عن "$reportLabel" بنجاح ✅\n'
               'هيتم النظر فيه من الجهات المختصة في أقرب وقت.\n'
@@ -88,25 +109,33 @@ class ChatCubit extends Cubit<ChatState> {
   }
 
   Future<void> sendMessage(String text) async {
-    if (text.trim().isEmpty) return;
+    final trimmed = text.trim();
+    if (trimmed.isEmpty) return;
 
-    _messages.add(ChatMessage(text: text.trim(), isUser: true, time: _now()));
-    _conversationHistory.add({'role': 'user', 'content': text.trim()});
+    _messages.add(ChatMessage(text: trimmed, isUser: true, time: _now()));
+    _conversationHistory.add({'role': 'user', 'content': trimmed});
     emit(ChatTyping(
         List.from(_messages), DateTime.now().millisecondsSinceEpoch));
 
     try {
       final reply = await _callGroq();
+      if (isClosed) return;
       _conversationHistory.add({'role': 'assistant', 'content': reply});
       _messages.add(ChatMessage(text: reply, isUser: false, time: _now()));
       emit(ChatLoaded(
           List.from(_messages), DateTime.now().millisecondsSinceEpoch));
     } catch (e) {
       debugPrint("🔴 Groq Error: $e");
-      _messages.add(const ChatMessage(
+      if (isClosed) return;
+      // Roll back the failed user turn so retries do not create consecutive user turns.
+      if (_conversationHistory.isNotEmpty &&
+          _conversationHistory.last['role'] == 'user') {
+        _conversationHistory.removeLast();
+      }
+      _messages.add(ChatMessage(
         text: 'عذرًا، في مشكلة في الاتصال. حاول تاني بعد شوية.',
         isUser: false,
-        time: 'now',
+        time: _now(),
       ));
       emit(ChatLoaded(
           List.from(_messages), DateTime.now().millisecondsSinceEpoch));
@@ -114,31 +143,57 @@ class ChatCubit extends Cubit<ChatState> {
   }
 
   Future<String> _callGroq() async {
-    final response = await http.post(
-      Uri.parse(_groqEndpoint),
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': 'Bearer $_apiKey',
-      },
-      body: jsonEncode({
-        'model': _model,
-        'messages': _conversationHistory,
-        'max_tokens': 300,
-        'temperature': 0.7,
-      }),
-    );
+    if (_apiKey.trim().isEmpty) {
+      throw Exception('Missing GROQ_API_KEY');
+    }
+
+    final response = await _httpClient
+        .post(
+          Uri.parse(_groqEndpoint),
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer $_apiKey',
+          },
+          body: jsonEncode({
+            'model': _model,
+            'messages': _conversationHistory,
+            'max_tokens': 300,
+            'temperature': 0.7,
+          }),
+        )
+        .timeout(_requestTimeout);
 
     if (response.statusCode == 200) {
       final data = jsonDecode(utf8.decode(response.bodyBytes));
-      String content =
-          data['choices'][0]['message']['content'].toString().trim();
-      content =
-          content.replaceAll(RegExp(r'<think>[\s\S]*?</think>'), '').trim();
-      return content;
+      if (data is! Map<String, dynamic>) {
+        throw const FormatException('Unexpected Groq response format');
+      }
+      final choices = data['choices'];
+      if (choices is! List || choices.isEmpty) {
+        throw const FormatException('Missing choices in Groq response');
+      }
+      final firstChoice = choices.first;
+      final message = firstChoice is Map ? firstChoice['message'] : null;
+      final rawContent = message is Map ? message['content'] : null;
+      if (rawContent is! String) {
+        throw const FormatException('Missing message content in Groq response');
+      }
+
+      return rawContent
+          .replaceAll(RegExp(r'<think>[\s\S]*?</think>'), '')
+          .trim();
     } else {
       debugPrint("🔴 Groq HTTP ${response.statusCode}: ${response.body}");
       throw Exception('Groq API error ${response.statusCode}');
     }
+  }
+
+  @override
+  Future<void> close() {
+    if (_ownsHttpClient) {
+      _httpClient.close();
+    }
+    return super.close();
   }
 
   String _now() {
