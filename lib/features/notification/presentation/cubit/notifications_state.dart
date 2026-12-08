@@ -1,30 +1,21 @@
-import 'package:equatable/equatable.dart';
-import 'package:hai_app/features/notification/data/model/notification_model.dart';
+import 'package:hai_app/features/notification/domain/entity/notification_item.dart';
 
-
-abstract class NotificationsState extends Equatable {
+sealed class NotificationsState {
   const NotificationsState();
-
-  @override
-  List<Object> get props => [];
 }
 
-class NotificationsLoading extends NotificationsState {}
+class NotificationsLoading extends NotificationsState {
+  const NotificationsLoading();
+}
 
 class NotificationsLoaded extends NotificationsState {
-  final List<NotificationModel> notifications;
-  final int timestamp; 
+  final List<NotificationItem> notifications;
 
-  const NotificationsLoaded(this.notifications, this.timestamp);
-
-  @override
-  List<Object> get props => [notifications, timestamp];
+  const NotificationsLoaded(this.notifications);
 }
 
 class NotificationsError extends NotificationsState {
   final String message;
-  const NotificationsError(this.message);
 
-  @override
-  List<Object> get props => [message];
+  const NotificationsError(this.message);
 }

@@ -2,61 +2,90 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:hai_app/core/di/injection.dart';
+import 'package:hai_app/core/l10n/app_strings.dart';
 import 'package:hai_app/core/styling/app_colors.dart';
 import 'package:hai_app/core/styling/app_images.dart';
 import 'package:hai_app/core/styling/app_padding.dart';
-import 'package:hai_app/core/styling/app_text_styles.dart';
 import 'package:hai_app/core/styling/app_text.dart';
-import 'package:hai_app/features/notification/data/model/notification_model.dart';
+import 'package:hai_app/core/styling/app_text_styles.dart';
+import 'package:hai_app/features/notification/domain/entity/notification_item.dart';
 import 'package:hai_app/features/notification/presentation/cubit/notifications_cubit.dart';
 import 'package:hai_app/features/notification/presentation/cubit/notifications_state.dart';
 
-class NotificationsScreen extends StatefulWidget {
+class NotificationsScreen extends StatelessWidget {
   const NotificationsScreen({super.key});
 
   @override
-  State<NotificationsScreen> createState() => _NotificationsScreenState();
-}
-
-class _NotificationsScreenState extends State<NotificationsScreen> {
-  @override
   Widget build(BuildContext context) {
-    // Provide the Cubit to the widget tree
+    final s = AppStrings.of(context);
     return BlocProvider(
-      create: (context) => NotificationsCubit(),
+      create: (_) => getIt<NotificationsCubit>(),
       child: Scaffold(
-        backgroundColor: AppColors.background,
-        appBar: _buildAppBar(context),
+        backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+        appBar: _buildAppBar(context, s),
         body: Column(
           children: [
             SizedBox(height: 16.h),
-            // Top Action Bar (Wrapped in Builder to access Cubit context)
-            _buildActionHeader(),
+            _buildActionHeader(s),
             SizedBox(height: 16.h),
-            // List of Notifications
             Expanded(
               child: BlocBuilder<NotificationsCubit, NotificationsState>(
                 builder: (context, state) {
-                  if (state is NotificationsLoading) {
-                    return const Center(
-                      child: CircularProgressIndicator(
-                        color: AppColors.primary,
+                  return switch (state) {
+                    NotificationsLoading() => const Center(
+                        child: CircularProgressIndicator(
+                          color: AppColors.primary,
+                        ),
                       ),
-                    );
-                  }
-                  if (state is NotificationsLoaded) {
-                    return ListView.separated(
-                      padding: AppPadding.symmetricPadding(16, 0),
-                      itemCount: state.notifications.length,
-                      separatorBuilder: (context, index) =>
-                          SizedBox(height: 24.h),
-                      itemBuilder: (context, index) {
-                        final item = state.notifications[index];
-                        return _buildNotificationItem(context, item);
-                      },
-                    );
-                  }
-                  return const SizedBox.shrink();
+                    NotificationsError(:final message) => Center(
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(message, style: AppTextStyles.x1()),
+                            SizedBox(height: 12.h),
+                            ElevatedButton(
+                              onPressed: () => context
+                                  .read<NotificationsCubit>()
+                                  .loadNotifications(),
+                              style: ElevatedButton.styleFrom(
+                                backgroundColor: AppColors.primary,
+                              ),
+                              child: Text(
+                                s.retry,
+                                style: const TextStyle(color: Colors.white),
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    NotificationsLoaded(:final notifications) =>
+                      notifications.isEmpty
+                          ? Center(
+                              child: AppText.h2(
+                                s.noNotifications,
+                                color: AppColors.x3,
+                                fullWidth: false,
+                              ),
+                            )
+                          : RefreshIndicator(
+                              color: AppColors.primary,
+                              onRefresh: () => context
+                                  .read<NotificationsCubit>()
+                                  .loadNotifications(),
+                              child: ListView.separated(
+                                padding: AppPadding.symmetricPadding(16, 0),
+                                itemCount: notifications.length,
+                                separatorBuilder: (_, __) =>
+                                    SizedBox(height: 24.h),
+                                itemBuilder: (context, index) =>
+                                    _buildNotificationItem(
+                                  context,
+                                  notifications[index],
+                                ),
+                              ),
+                            ),
+                  };
                 },
               ),
             ),
@@ -66,10 +95,10 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     );
   }
 
-  PreferredSizeWidget _buildAppBar(BuildContext context) {
+  PreferredSizeWidget _buildAppBar(BuildContext context, AppStrings s) {
     return AppBar(
       toolbarHeight: 90,
-      backgroundColor: AppColors.card,
+      backgroundColor: Theme.of(context).cardColor,
       elevation: 0,
       centerTitle: true,
       leadingWidth: 70.w,
@@ -80,7 +109,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
             width: 40.w,
             height: 40.h,
             decoration: BoxDecoration(
-              color: AppColors.white,
+              color: Theme.of(context).cardColor,
               borderRadius: BorderRadius.circular(12.r),
               border: Border.all(
                 color: Colors.black.withValues(alpha: 0.05),
@@ -98,19 +127,19 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
             child: SvgPicture.asset(
               AppImages.rightArrow,
               width: 20.w,
-              colorFilter: const ColorFilter.mode(
-                AppColors.h1,
+              colorFilter: ColorFilter.mode(
+                Theme.of(context).colorScheme.onSurface,
                 BlendMode.srcIn,
               ),
             ),
           ),
         ),
       ),
-      title: AppText.h1('نود اخبارك بأن', fullWidth: false),
+      title: AppText.h1(s.notificationsTitle, fullWidth: false),
     );
   }
 
-  Widget _buildActionHeader() {
+  Widget _buildActionHeader(AppStrings s) {
     return Builder(
       builder: (context) {
         return Padding(
@@ -118,14 +147,13 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
           child: Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
-              Text("الكل", style: AppTextStyles.x2(color: AppColors.x1)),
+              Text(s.all, style: AppTextStyles.x2(color: AppColors.x1)),
               GestureDetector(
                 onTap: () {
-                  // ✅ Call Cubit
                   context.read<NotificationsCubit>().markAllAsRead();
                 },
                 child: Text(
-                  "اقرأ الكل",
+                  s.markAllRead,
                   style: AppTextStyles.x2(
                     color: AppColors.primary,
                   ).copyWith(fontWeight: FontWeight.bold),
@@ -138,10 +166,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     );
   }
 
-  Widget _buildNotificationItem(BuildContext context, NotificationModel item) {
+  Widget _buildNotificationItem(BuildContext context, NotificationItem item) {
     return InkWell(
       onTap: () {
-        // ✅ Call Cubit
         context.read<NotificationsCubit>().markItemAsRead(item.id);
       },
       overlayColor: WidgetStateProperty.all(Colors.transparent),
@@ -150,7 +177,6 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         child: Row(
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            // The Dot Indicator
             Padding(
               padding: EdgeInsets.only(top: 6.h),
               child: Container(
@@ -162,23 +188,19 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
                 ),
               ),
             ),
-
             SizedBox(width: 12.w),
-
-            // The Text Content
             Expanded(
               child: Text(
                 item.text,
-                textAlign: TextAlign.right, // Ensure RTL alignment
-                style:
-                    AppTextStyles.x2(
-                      color: item.isRead ? AppColors.h2 : Colors.black,
-                    ).copyWith(
-                      height: 1.5,
-                      fontWeight: item.isRead
-                          ? FontWeight.normal
-                          : FontWeight.w500,
-                    ),
+                style: AppTextStyles.x2(
+                  color: item.isRead
+                      ? AppColors.h2
+                      : Theme.of(context).colorScheme.onSurface,
+                ).copyWith(
+                  height: 1.5,
+                  fontWeight:
+                      item.isRead ? FontWeight.normal : FontWeight.w500,
+                ),
               ),
             ),
           ],
