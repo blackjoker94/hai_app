@@ -8,7 +8,8 @@ import 'package:hai_app/core/styling/app_images.dart';
 import 'package:hai_app/core/styling/app_padding.dart';
 import 'package:hai_app/core/styling/app_text.dart';
 import 'package:hai_app/core/helpers/route_names.dart';
-import 'package:hai_app/features/auth/data/repo/auth_repo.dart';
+import 'package:hai_app/features/auth/presentation/cubits/auth_cubit/auth_cubit.dart';
+import 'package:hai_app/features/auth/presentation/cubits/auth_cubit/auth_state.dart';
 import 'package:hai_app/features/profile/presentation/cubit/profile_cubit.dart';
 import 'package:hai_app/features/profile/presentation/cubit/profile_state.dart';
 
@@ -17,28 +18,43 @@ class ProfileScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return BlocProvider(
-      create: (context) => getIt<ProfileCubit>(),
-      child: Builder(
-        builder: (context) {
-          return Scaffold(
-            body: RefreshIndicator(
-              color: AppColors.primary,
-              onRefresh: () async {
-          await context.read<ProfileCubit>().loadUserData();
-              },
-              child: ListView(
-                children: [
-                  _buildUserDetailsSection(),
-                  _buildDarkModeSection(),
-                  _buildAccountSection(context),
-                  _buildHelpSection(),
-                  _buildLogoutSection(context),
-                ],
+    return MultiBlocProvider(
+      providers: [
+        BlocProvider(create: (context) => getIt<ProfileCubit>()),
+        BlocProvider(create: (context) => getIt<AuthCubit>()),
+      ],
+      child: BlocListener<AuthCubit, AuthState>(
+        listener: (context, state) {
+          if (state is LogoutSuccess || state is SessionUnauthenticated) {
+            Navigator.pushNamedAndRemoveUntil(
+              context,
+              RouteNames.welcomeBoard,
+              (route) => false,
+            );
+          }
+        },
+        child: Builder(
+          builder: (context) {
+            return Scaffold(
+              body: RefreshIndicator(
+                color: AppColors.primary,
+                onRefresh: () async {
+                  await context.read<ProfileCubit>().loadUserData();
+                },
+                child: ListView(
+                  padding: EdgeInsets.only(bottom: 110.h),
+                  children: [
+                    _buildUserDetailsSection(),
+                    _buildDarkModeSection(),
+                    _buildAccountSection(context),
+                    _buildHelpSection(),
+                    _buildLogoutSection(context),
+                  ],
+                ),
               ),
-            ),
-          );
-        }
+            );
+          },
+        ),
       ),
     );
   }
@@ -129,7 +145,7 @@ class ProfileScreen extends StatelessWidget {
                     border: Border.all(color: AppColors.primary, width: 2.0),
                     boxShadow: [
                       BoxShadow(
-                        color: Colors.black.withOpacity(0.1),
+                        color: Colors.black.withValues(alpha: 0.1),
                         spreadRadius: 2,
                         blurRadius: 4,
                       ),
@@ -155,7 +171,7 @@ class ProfileScreen extends StatelessWidget {
               begin: Alignment.topCenter,
               end: Alignment.bottomCenter,
               colors: [
-                AppColors.primary.withOpacity(0.6),
+                AppColors.primary.withValues(alpha: 0.6),
                 AppColors.background,
               ],
               stops: const [0, 0.9],
@@ -429,55 +445,61 @@ class ProfileScreen extends StatelessWidget {
   Widget _buildLogoutSection(BuildContext context) {
     return Padding(
       padding: AppPadding.allPadding(16),
-      child: GestureDetector(
-        onTap: () async {
-          await getIt<AuthRepo>().logout();
-          if (context.mounted) {
-            Navigator.pushNamedAndRemoveUntil(
-              context,
-              RouteNames.welcomeBoard,
-              (route) => false,
-            );
-          }
-        },
-        child: Container(
-          decoration: BoxDecoration(
-            color: AppColors.card,
-            borderRadius: BorderRadius.circular(16.0),
-          ),
-          width: 343.w,
-          height: 60.h,
-          child: Center(
-            child: Padding(
-              padding: AppPadding.allPadding(16),
-              child: Row(
-                mainAxisAlignment: MainAxisAlignment.end,
-                children: [
-                  Padding(
-                    padding: AppPadding.bottomPadding(5),
-                    child: SvgPicture.asset(
-                      AppImages.logout,
-                      width: 16.w,
-                      height: 16.h,
-                    ),
+      child: BlocBuilder<AuthCubit, AuthState>(
+        builder: (context, authState) {
+          final isLoggingOut = authState is LogoutLoading;
+          return GestureDetector(
+            onTap: isLoggingOut
+                ? null
+                : () => context.read<AuthCubit>().logout(),
+            child: Container(
+              decoration: BoxDecoration(
+                color: AppColors.card,
+                borderRadius: BorderRadius.circular(16.0),
+              ),
+              width: 343.w,
+              height: 60.h,
+              child: Center(
+                child: Padding(
+                  padding: AppPadding.allPadding(16),
+                  child: Row(
+                    mainAxisAlignment: MainAxisAlignment.end,
+                    children: [
+                      Padding(
+                        padding: AppPadding.bottomPadding(5),
+                        child: SvgPicture.asset(
+                          AppImages.logout,
+                          width: 16.w,
+                          height: 16.h,
+                        ),
+                      ),
+                      SizedBox(width: 12.w),
+                      AppText.x1(
+                        'تسجيل الخروج',
+                        color: AppColors.h1,
+                        fullWidth: false,
+                      ),
+                      Spacer(),
+                      isLoggingOut
+                          ? SizedBox(
+                              width: 20.w,
+                              height: 20.h,
+                              child: const CircularProgressIndicator(
+                                strokeWidth: 2,
+                              ),
+                            )
+                          : SvgPicture.asset(
+                              AppImages.leftArrow,
+                              width: 24.w,
+                              height: 24.h,
+                            ),
+                    ],
                   ),
-                  SizedBox(width: 12.w),
-                  AppText.x1(
-                    'تسجيل الخروج',
-                    color: AppColors.h1,
-                    fullWidth: false,
-                  ),
-                  Spacer(),
-                  SvgPicture.asset(
-                    AppImages.leftArrow,
-                    width: 24.w,
-                    height: 24.h,
-                  ),
-                ],
+                ),
               ),
             ),
-          ),
-        ),
+          );
+        },
       ),
     );
   }

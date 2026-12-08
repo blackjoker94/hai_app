@@ -83,12 +83,12 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
               color: AppColors.white,
               borderRadius: BorderRadius.circular(12.r),
               border: Border.all(
-                color: Colors.black.withOpacity(0.05),
+                color: Colors.black.withValues(alpha: 0.05),
                 width: 1,
               ),
               boxShadow: [
                 BoxShadow(
-                  color: Colors.black.withOpacity(0.05),
+                  color: Colors.black.withValues(alpha: 0.05),
                   blurRadius: 6,
                   offset: const Offset(0, 2),
                 ),
@@ -98,7 +98,10 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
             child: SvgPicture.asset(
               AppImages.rightArrow,
               width: 20.w,
-              color: AppColors.h1,
+              colorFilter: const ColorFilter.mode(
+                AppColors.h1,
+                BlendMode.srcIn,
+              ),
             ),
           ),
         ),
@@ -141,7 +144,7 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
         // ✅ Call Cubit
         context.read<NotificationsCubit>().markItemAsRead(item.id);
       },
-      overlayColor: MaterialStateProperty.all(Colors.transparent),
+      overlayColor: WidgetStateProperty.all(Colors.transparent),
       child: Padding(
         padding: AppPadding.horizontalPadding(24),
         child: Row(

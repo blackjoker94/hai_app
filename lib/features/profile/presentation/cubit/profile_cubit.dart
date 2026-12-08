@@ -26,13 +26,16 @@ class ProfileCubit extends Cubit<ProfileState> {
 
   Future<void> loadUserData() async {
     var userName = await _storage.read(key: 'user_name') ?? 'المستخدم';
+    if (isClosed) return;
     var pointsStr = await _storage.read(key: 'user_points') ?? '0';
+    if (isClosed) return;
     var points = int.tryParse(pointsStr) ?? 0;
 
     final uid = _authService.currentUserId;
     if (uid != null) {
       try {
         final userDoc = await _firestore.collection('users').doc(uid).get();
+        if (isClosed) return;
         final data = userDoc.data();
         if (data != null) {
           points = (data['points'] as num?)?.toInt() ?? points;
@@ -43,6 +46,7 @@ class ProfileCubit extends Cubit<ProfileState> {
       } catch (_) {}
     }
 
+    if (isClosed) return;
     final hero = HeroProgress.fromPoints(points);
 
     emit(state.copyWith(

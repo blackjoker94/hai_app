@@ -13,6 +13,7 @@ class NotificationsCubit extends Cubit<NotificationsState> {
   void loadNotifications() async {
     emit(NotificationsLoading());
     await Future.delayed(const Duration(milliseconds: 500));
+    if (isClosed) return;
 
     // Hardcoded data mapped to the Model
     _notifications = [

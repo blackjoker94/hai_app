@@ -54,7 +54,7 @@ Widget _buildCouponCard(String title) {
         borderRadius: BorderRadius.circular(22.r),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.1),
+            color: Colors.black.withValues(alpha: 0.1),
             offset: const Offset(0, 6),
             blurRadius: 8,
           ),
