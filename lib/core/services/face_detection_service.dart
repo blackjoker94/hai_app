@@ -1,11 +1,11 @@
 // lib/core/services/face_detection_service.dart
 
 import 'dart:io';
-import 'dart:typed_data';
 import 'dart:ui' show Offset, Rect, Size;
 
 import 'package:camera/camera.dart';
-import 'package:flutter/foundation.dart' show debugPrint;
+import 'package:flutter/foundation.dart'
+    show Uint8List, debugPrint, visibleForTesting;
 import 'package:google_mlkit_face_detection/google_mlkit_face_detection.dart'
     hide FaceLandmark;
 import 'package:injectable/injectable.dart';
@@ -16,12 +16,10 @@ import 'face_detection_models.dart';
 class FaceDetectionService {
   FaceDetector? _streamDetector;
   FaceDetector? _staticDetector;
-  bool _disposed = false;
 
   // ── Lazy Detector Construction ─────────────────────────────────────────────
 
   FaceDetector get _getStreamDetector {
-    _assertNotDisposed();
     return _streamDetector ??= FaceDetector(
       options: FaceDetectorOptions(
         performanceMode: FaceDetectorMode.fast,
@@ -34,7 +32,6 @@ class FaceDetectionService {
   }
 
   FaceDetector get _getStaticDetector {
-    _assertNotDisposed();
     return _staticDetector ??= FaceDetector(
       options: FaceDetectorOptions(
         performanceMode: FaceDetectorMode.accurate,
@@ -86,8 +83,6 @@ class FaceDetectionService {
   }
 
   Future<void> dispose() async {
-    if (_disposed) return;
-    _disposed = true;
     await _streamDetector?.close();
     await _staticDetector?.close();
     _streamDetector = null;
@@ -200,6 +195,14 @@ class FaceDetectionService {
   ///   planar    → uPlane.bytes.length ≈ (width/2) × (height/2)   [stride=1]
   ///   semi-planar → uPlane.bytes.length ≈  width   × (height/2)  [stride=2]
   Uint8List _convertYuv420ToNv21(CameraImage image) {
+    if (image.planes.length < 3) {
+      throw FaceDetectionException(
+        type: FaceDetectionError.unsupportedFormat,
+        message: 'Expected at least 3 planes for YUV_420_888, '
+            'got ${image.planes.length}',
+      );
+    }
+
     final int width = image.width;
     final int height = image.height;
 
@@ -207,44 +210,79 @@ class FaceDetectionService {
     final Plane uPlane = image.planes[1]; // Cb
     final Plane vPlane = image.planes[2]; // Cr
 
+    final int uvWidth = width ~/ 2;
+    final int uvHeight = height ~/ 2;
+    final int expectedPlanarSize = uvWidth * uvHeight;
+
+    final int uvPixelStride = uPlane.bytesPerPixel ??
+        (uPlane.bytes.length > expectedPlanarSize ? 2 : 1);
+
+    debugPrint(
+      '[FaceDetectionService] UV inference → '
+      'uPlane.bytes.length=${uPlane.bytes.length}, '
+      'expectedPlanar=$expectedPlanarSize, '
+      'bytesPerPixel=${uPlane.bytesPerPixel}, '
+      'uvPixelStride=$uvPixelStride',
+    );
+
+    return convertYuv420PlanesToNv21(
+      width: width,
+      height: height,
+      yBytes: yPlane.bytes,
+      yBytesPerRow: yPlane.bytesPerRow,
+      uBytes: uPlane.bytes,
+      uBytesPerRow: uPlane.bytesPerRow,
+      vBytes: vPlane.bytes,
+      vBytesPerRow: vPlane.bytesPerRow,
+      uvPixelStride: uvPixelStride,
+    );
+  }
+
+  /// Converts raw YUV_420_888 plane buffers into a tightly-packed NV21 buffer
+  /// with bounds guards for vendor row-padding and trailing-stride omissions.
+  @visibleForTesting
+  static Uint8List convertYuv420PlanesToNv21({
+    required int width,
+    required int height,
+    required Uint8List yBytes,
+    required int yBytesPerRow,
+    required Uint8List uBytes,
+    required int uBytesPerRow,
+    required Uint8List vBytes,
+    required int vBytesPerRow,
+    required int uvPixelStride,
+  }) {
     final int ySize = width * height;
-    final int uvSize = width * height ~/ 2;
+    final int uvWidth = width ~/ 2;
+    final int uvHeight = height ~/ 2;
+    final int uvSize = uvWidth * uvHeight * 2;
 
     final nv21 = Uint8List(ySize + uvSize);
 
     // ── 1. Copy Y plane, stripping any row-padding ──────────────────────────
     int dstY = 0;
     for (int row = 0; row < height; row++) {
-      nv21.setRange(dstY, dstY + width, yPlane.bytes, row * yPlane.bytesPerRow);
+      final int rowStart = row * yBytesPerRow;
+      if (rowStart < yBytes.length) {
+        final int available = yBytes.length - rowStart;
+        final int copyLen = available < width ? available : width;
+        nv21.setRange(dstY, dstY + copyLen, yBytes, rowStart);
+      }
       dstY += width;
     }
 
-    // ── 2. Infer UV pixel stride from the U plane's actual byte count ────────
-    //
-    // Expected planar size = (width/2) × (height/2).
-    // If the actual buffer is larger, the samples are interleaved (stride=2).
-    final int uvWidth = width ~/ 2;
-    final int uvHeight = height ~/ 2;
-    final int expectedPlanarSize = uvWidth * uvHeight;
-    // Use stride=2 when the plane is bigger than pure-planar would require.
-    final int uvPixelStride = uPlane.bytes.length > expectedPlanarSize ? 2 : 1;
-
-    debugPrint(
-      '[FaceDetectionService] UV inference → '
-      'uPlane.bytes.length=${uPlane.bytes.length}, '
-      'expectedPlanar=$expectedPlanarSize, '
-      'inferredPixelStride=$uvPixelStride',
-    );
-
-    // ── 3. Interleave V then U → NV21 VU plane ──────────────────────────────
+    // ── 2. Interleave V then U → NV21 VU plane ──────────────────────────────
     int dstUV = ySize;
     for (int row = 0; row < uvHeight; row++) {
-      final int uRowBase = row * uPlane.bytesPerRow;
-      final int vRowBase = row * vPlane.bytesPerRow;
+      final int uRowBase = row * uBytesPerRow;
+      final int vRowBase = row * vBytesPerRow;
       for (int col = 0; col < uvWidth; col++) {
-        // NV21 = V first, then U  (opposite order from NV12).
-        nv21[dstUV++] = vPlane.bytes[vRowBase + col * uvPixelStride];
-        nv21[dstUV++] = uPlane.bytes[uRowBase + col * uvPixelStride];
+        final int vIdx = vRowBase + col * uvPixelStride;
+        final int uIdx = uRowBase + col * uvPixelStride;
+        // NV21 = V first, then U. Fall back to neutral chroma (128) if a
+        // device buffer omits trailing stride padding on the last pixel.
+        nv21[dstUV++] = vIdx < vBytes.length ? vBytes[vIdx] : 128;
+        nv21[dstUV++] = uIdx < uBytes.length ? uBytes[uIdx] : 128;
       }
     }
 
@@ -298,15 +336,4 @@ class FaceDetectionService {
     return result;
   }
 
-  // ── Private: Guards ────────────────────────────────────────────────────────
-
-  void _assertNotDisposed() {
-    if (_disposed) {
-      throw FaceDetectionException(
-        type: FaceDetectionError.disposed,
-        message: 'FaceDetectionService has been disposed. '
-            'Do not call methods after dispose().',
-      );
-    }
-  }
 }
