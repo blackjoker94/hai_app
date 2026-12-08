@@ -21,9 +21,9 @@ A smart mobile app that bridges communication between citizens and municipal aut
 
 ## 📱 About / نبذة عن التطبيق
 
-**HAI (حي)** is a smart city reporting application that empowers citizens to report infrastructure issues — such as road damage, flooding, trash accumulation, and more — using AI-powered image classification and optional face verification for secure identity confirmation.
+**HAI (حي)** is a smart city reporting application that empowers citizens to report infrastructure issues — such as road damage, flooding, trash accumulation, and more — using on-device AI image classification with automatic severity and department triage, manual category override, nearby duplicate detection, offline reporting with auto-sync, real-time status notifications, a live hero leaderboard and coupon rewards, optional face verification, dark mode, and bilingual Arabic/English support.
 
-تطبيق **حي** يمكّن المواطنين من الإبلاغ عن مشاكل البنية التحتية في مدنهم (طرق، فيضانات، نفايات...) باستخدام الذكاء الاصطناعي لتصنيف الصور تلقائياً والتحقق من الهوية.
+تطبيق **حي** يمكّن المواطنين من الإبلاغ عن مشاكل البنية التحتية في مدنهم (طرق، فيضانات، نفايات...) باستخدام الذكاء الاصطناعي لتصنيف الصور تلقائياً وتحديد مستوى الخطورة والجهة المختصة، مع إمكانية تعديل التصنيف يدوياً، واكتشاف البلاغات المكررة القريبة، والحفظ دون اتصال مع المزامنة التلقائية، وإشعارات حالة البلاغات، ولوحة الأبطال والكوبونات، والتحقق من الهوية، والوضع الداكن، ودعم اللغتين العربية والإنجليزية.
 
 ### 🌐 Live Dashboard / لوحة التحكم
 
@@ -81,15 +81,20 @@ The admin dashboard is deployed and accessible at:
 
 | Feature | Description |
 |---------|-------------|
-| 📸 **AI Report Classification** | On-device TFLite model classifies report images into categories: road damage, flooding, trash, or other — تصنيف تلقائي للبلاغات بالذكاء الاصطناعي |
+| 📸 **AI Report Classification & Smart Triage** | On-device TFLite (`LightModel.tflite`) classifies reports (`flood`, `road`, `trash`, `other`), assigns severity & Egyptian municipal department routing, supports manual category override with AI feedback logging, and accepts optional description notes — تصنيف تلقائي بالذكاء الاصطناعي مع تحديد الخطورة والجهة المختصة |
+| 📍 **Smart Duplicate Detection & Upvoting** | Checks open `active_issues` within 100m by category so citizens can confirm/upvote an existing report (`+10 pts`) instead of duplicating — اكتشاف البلاغات المكررة القريبة وتأكيدها |
+| 📶 **Offline Reporting & Auto-Sync** | Queues reports locally in Hive (`offline_reports`) when offline and uploads automatically with local notification once reconnected — حفظ البلاغات بدون إنترنت ومزامنتها تلقائياً |
+| 🌍 **Geolocation & Reverse Geocoding** | Tags reports with GPS coordinates and detects district names via OpenStreetMap Nominatim — تحديد الموقع الجغرافي والحي تلقائياً |
+| 🛠️ **Report Tracking & Before/After Proof** | Interactive `MyReportsScreen` status filters and `ReportDetailsScreen` repair timeline with before/after photos — متابعة مراحل الإصلاح وصور قبل وبعد |
 | 🤖 **AI Chat Assistant** | Groq-powered chatbot for citizen guidance — مساعد ذكي يعمل بالذكاء الاصطناعي |
-| 👤 **Face Verification** | MobileFaceNet on-device face matching for identity verification — تحقق من الهوية بالتعرف على الوجه |
-| 📝 **Report Management** | Citizens create, track, and manage infrastructure reports — إنشاء ومتابعة البلاغات |
-| 🏆 **Gamification / Leaderboard** | Points system (25 pts per report) with leaderboard — نظام نقاط ولوحة متصدرين |
-| 🎟️ **Coupons / Rewards** | Redeem accumulated points for coupons — استبدال النقاط بكوبونات |
-| 🔔 **Notifications** | Real-time notification system — إشعارات فورية |
-| 🌍 **Geolocation** | Location tagging for reports — تحديد موقع البلاغ |
-| 🛡️ **Admin Dashboard** | Web-based React dashboard for managing reports and employees — لوحة تحكم للمسؤولين |
+| 👤 **Face Verification** | MobileFaceNet on-device face matching with Google ML Kit face detection for identity confirmation — تحقق من الهوية بالتعرف على الوجه |
+| 🏆 **Gamification & Live Leaderboard** | Firestore-backed `leaderboard` with `+25 pts` per new report, `+10 pts` per duplicate confirmation, and rank progression — نظام نقاط ولوحة الأبطال المباشرة |
+| 🎟️ **Live Coupons & Rewards** | Atomic points deduction and voucher code generation persisted under `users/{uid}/coupons` — استبدال النقاط بكوبونات ومكافآت حية |
+| 🔔 **Real-Time Status Notifications** | Detects report status changes with local notifications, unread indicators, and persisted read state — إشعارات فورية بتحديثات البلاغات |
+| 🌓 **Dark Mode & Bilingual UI** | Instant Dark/Light theme and Arabic (`RTL`) / English (`LTR`) switching via `AppSettingsCubit` & `AppStrings` — الوضع الداكن ودعم العربية والإنجليزية |
+| 📝 **Profile Management & Password Reset** | Edit citizen profile synced to Firestore/leaderboard plus Firebase Auth password reset — تعديل البيانات وإعادة تعيين كلمة المرور |
+| 📰 **Dynamic City News** | Firestore `city_news` feed on the Home screen with local fallback — أخبار المدينة الديناميكية |
+| 🛡️ **Admin Dashboard** | Web-based React/Vite dashboard on Firebase Hosting with KPI metrics, report filtering, admin claims auth, and synced status updates across `posts` & `active_issues` — لوحة تحكم للمسؤولين |
 | 🔐 **Firebase Auth** | Secure authentication with Firebase — تسجيل دخول آمن |
 
 ---
@@ -99,17 +104,20 @@ The admin dashboard is deployed and accessible at:
 ### Mobile App (Flutter)
 | Technology | Purpose |
 |-----------|---------|
-| **Flutter 3.9+** / **Dart 3.9+** | Cross-platform mobile framework |
+| **Flutter 3.9+** / **Dart 3.9+** | Cross-platform mobile framework (Dart 3 sealed classes, no Freezed / no `build_runner`) |
 | **BLoC / Cubit** | State management |
 | **get_it** | Dependency injection |
-| **Firebase Auth** | Authentication |
-| **Cloud Firestore** | NoSQL database |
-| **Firebase Storage** | Image storage |
+| **Firebase Auth** | Authentication & password reset |
+| **Cloud Firestore** | NoSQL database & real-time updates |
+| **Firebase Storage** | Storage rules & cloud storage support |
 | **TFLite Flutter** | On-device AI inference |
 | **Google ML Kit** | Face detection |
 | **Groq API** | AI chat assistant |
 | **Cloudinary** | Image upload CDN |
-| **Hive** | Local caching |
+| **OpenStreetMap Nominatim** | Reverse geocoding for neighborhood/district names |
+| **connectivity_plus** & **Hive** | Network monitoring, offline report queue & local caching |
+| **flutter_local_notifications** | Local report status & offline-sync notifications |
+| **flutter_test** | Automated unit & widget test suite |
 
 ### Admin Dashboard
 | Technology | Purpose |
@@ -134,24 +142,25 @@ hai_app/
 │   │   ├── data/                    # Shared data utilities
 │   │   ├── extensions/              # Dart extension methods
 │   │   ├── helpers/                 # Route names, constants
-│   │   ├── network/                 # API clients (Dio)
-│   │   ├── services/                # Classification service, etc.
+│   │   ├── l10n/                    # Bilingual Arabic/English strings (app_strings.dart)
+│   │   ├── network/                 # API clients (Dio) & ApiResult union
+│   │   ├── services/                # Classification, triage, geocoding, offline sync, notifications & face services
+│   │   ├── settings/                # Theme & locale state (app_settings_cubit.dart)
 │   │   ├── storage/                 # Local storage helpers
-│   │   └── styling/                 # App colors, text styles
-│   ├── features/
-│   │   ├── auth/                    # Login, signup, ID card, face verification
-│   │   ├── chat/                    # AI chatbot (Groq)
-│   │   ├── coupons/                 # Rewards & coupon redemption
-│   │   ├── home/                    # Main home screen & navigation
-│   │   ├── leaderboard/            # Points ranking
-│   │   ├── notification/           # Push notifications
-│   │   ├── post/                    # Community posts feed
-│   │   ├── profile/                 # User profile management
-│   │   ├── report/                  # Report creation & tracking
-│   │   ├── splash/                  # Splash screen
-│   │   ├── welcomeboard/           # Onboarding
-│   │   └── worker/                  # Municipal worker features
-│   └── l10n/                        # Localization (Arabic)
+│   │   └── styling/                 # App colors, themed AppText & text styles
+│   └── features/
+│       ├── auth/                    # Login, signup, password reset, ID card, face verification
+│       ├── chat/                    # AI chatbot (Groq)
+│       ├── coupons/                 # Live rewards & atomic coupon redemption
+│       ├── home/                    # Main home screen, city news & navigation shell
+│       ├── leaderboard/             # Live hero points leaderboard
+│       ├── notification/            # Report status & local notifications
+│       ├── post/                    # Report creation (AI triage, duplicate check, offline queue)
+│       ├── profile/                 # User profile editing & app settings
+│       ├── report/                  # My reports list & report details (timeline, before/after proof)
+│       ├── splash/                  # Splash screen
+│       ├── welcomeboard/            # Onboarding
+│       └── worker/                  # Municipal worker features
 ├── assets/
 │   ├── icons/                       # SVG icons
 │   ├── images/                      # App images & icon
@@ -225,6 +234,20 @@ feature/
    ```
 
 > **Note:** The app uses the existing Firebase project (`hai-app-eg`). If you want to use your own Firebase project, run `flutterfire configure` and update `firebase_options.dart`.
+
+### Testing & Verification / الاختبارات والتحقق
+
+- **Mobile App (Flutter):**
+  ```bash
+  flutter analyze
+  flutter test
+  ```
+- **Admin Dashboard (`hai-dashboard/`):**
+  ```bash
+  cd hai-dashboard
+  npm run lint
+  npm run build
+  ```
 
 ---
 
