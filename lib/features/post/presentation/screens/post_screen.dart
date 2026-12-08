@@ -1,5 +1,3 @@
-// lib/features/post/presentation/screens/post_screen.dart
-
 import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
@@ -7,9 +5,12 @@ import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:hai_app/core/di/injection.dart';
 import 'package:hai_app/core/helpers/route_names.dart';
+import 'package:hai_app/core/l10n/app_strings.dart';
+import 'package:hai_app/core/services/report_triage_service.dart';
 import 'package:hai_app/core/styling/app_colors.dart';
 import 'package:hai_app/core/styling/app_text.dart';
 import 'package:hai_app/features/post/data/models/prediction_result.dart';
+import 'package:hai_app/features/post/data/repo/post_repo.dart';
 import 'package:hai_app/features/post/presentation/cubit/post_cubit/post_cubit.dart';
 import 'package:hai_app/features/post/presentation/cubit/post_cubit/post_state.dart';
 
@@ -25,20 +26,34 @@ class PostScreen extends StatelessWidget {
   }
 }
 
-class _PostView extends StatelessWidget {
+class _PostView extends StatefulWidget {
   const _PostView();
 
   @override
+  State<_PostView> createState() => _PostViewState();
+}
+
+class _PostViewState extends State<_PostView> {
+  final TextEditingController _descriptionController = TextEditingController();
+
+  @override
+  void dispose() {
+    _descriptionController.dispose();
+    super.dispose();
+  }
+
+  @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
+
     return Scaffold(
       appBar: AppBar(
-        title: AppText.h2('بلّغ عن مشكلة', fullWidth: false),
-        backgroundColor: AppColors.white,
+        title: AppText.h2(s.reportIssue, fullWidth: false),
+        backgroundColor: Theme.of(context).cardColor,
         elevation: 0,
       ),
       body: BlocConsumer<PostCubit, PostState>(
         listener: (context, state) {
-          // ✅ Success → replace post screen with chat
           if (state is PostSuccess) {
             Navigator.pushReplacementNamed(
               context,
@@ -47,18 +62,46 @@ class _PostView extends StatelessWidget {
             );
           }
 
-          // ✅ Classification failed (< 50%) → snackbar + stay on screen
+          if (state is PostDuplicateConfirmed) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(
+                  s.isEnglish
+                      ? 'Issue confirmed! +10 pts (Total: ${state.updatedPoints})'
+                      : 'تم تأكيد المشكلة بنجاح! +10 نقاط (رصيدك: ${state.updatedPoints})',
+                ),
+                backgroundColor: AppColors.success,
+                behavior: SnackBarBehavior.floating,
+              ),
+            );
+            Navigator.pop(context);
+          }
+
+          if (state is PostQueuedOffline) {
+            ScaffoldMessenger.of(context).showSnackBar(
+              SnackBar(
+                content: Text(s.savedOffline),
+                backgroundColor: Colors.orange,
+                behavior: SnackBarBehavior.floating,
+              ),
+            );
+            Navigator.pop(context);
+          }
+
           if (state is PostClassificationFailed) {
             ScaffoldMessenger.of(context).showSnackBar(
-              const SnackBar(
-                content: Text('لم يتم التعرف علي المشكلة يرجي المحاولة'),
+              SnackBar(
+                content: Text(
+                  s.isEnglish
+                      ? 'Could not auto-detect category — please select one below.'
+                      : 'لم يتم التعرف تلقائيًا على المشكلة — يمكنك اختيار التصنيف يدويًا بالأسفل.',
+                ),
                 backgroundColor: Colors.orange,
                 behavior: SnackBarBehavior.floating,
               ),
             );
           }
 
-          // ✅ Generic errors (network, location, etc.)
           if (state is PostError) {
             ScaffoldMessenger.of(context).showSnackBar(
               SnackBar(
@@ -69,7 +112,6 @@ class _PostView extends StatelessWidget {
             );
           }
 
-          // ✅ GPS/permission gate dialog
           if (state is PostLocationDisabled) {
             _showLocationDialog(context, state.reason);
           }
@@ -83,16 +125,15 @@ class _PostView extends StatelessWidget {
           final isSubmitting = state is PostLoading;
           final isClassifying = state is PostClassifying;
 
-          // ── Extract image from any state that carries it ──────────────────
           final File? imageFile = switch (state) {
             PostClassifying s => s.image,
             PostClassified s => s.image,
+            PostClassificationFailed s => s.image,
             PostFetchingLocation s => s.image,
             PostLocationFetched s => s.image,
             _ => null,
           };
 
-          // ── Extract prediction if classification passed ───────────────────
           final PredictionResult? prediction = switch (state) {
             PostClassified s => s.prediction,
             PostFetchingLocation s => s.prediction,
@@ -100,9 +141,19 @@ class _PostView extends StatelessWidget {
             _ => null,
           };
 
+          final ReportTriageResult? triage = switch (state) {
+            PostClassified s => s.triage,
+            PostFetchingLocation s => s.triage,
+            PostLocationFetched s => s.triage,
+            _ => null,
+          };
+
           final isFetchingLocation = state is PostFetchingLocation;
           final locationFetched =
               state is PostLocationFetched ? state : null;
+          final showCategoryPicker = state is PostClassificationFailed ||
+              (prediction != null &&
+                  (prediction.isBorderline || prediction.isManualOverride));
 
           return SingleChildScrollView(
             padding: EdgeInsets.all(16.w),
@@ -115,16 +166,15 @@ class _PostView extends StatelessWidget {
                       ? null
                       : () => _showImageSourceSheet(context, cubit),
                   child: Container(
-                    height: 240.h,
+                    height: 220.h,
                     decoration: BoxDecoration(
-                      color: AppColors.card,
+                      color: Theme.of(context).cardColor,
                       borderRadius: BorderRadius.circular(16.r),
                       border: Border.all(color: AppColors.x3, width: 1.5),
                     ),
                     child: Stack(
                       fit: StackFit.expand,
                       children: [
-                        // Image or placeholder
                         imageFile != null
                             ? ClipRRect(
                                 borderRadius: BorderRadius.circular(14.r),
@@ -144,14 +194,14 @@ class _PostView extends StatelessWidget {
                                   ),
                                   SizedBox(height: 10.h),
                                   AppText.x2(
-                                    'اضغط لاختيار صورة',
+                                    s.isEnglish
+                                        ? 'Tap to pick an image'
+                                        : 'اضغط لاختيار صورة',
                                     color: AppColors.x3,
                                     fullWidth: false,
                                   ),
                                 ],
                               ),
-
-                        // Classification spinner overlay
                         if (isClassifying)
                           Container(
                             decoration: BoxDecoration(
@@ -162,25 +212,28 @@ class _PostView extends StatelessWidget {
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
                                 const CircularProgressIndicator(
-                                    color: Colors.white),
+                                  color: Colors.white,
+                                ),
                                 SizedBox(height: 12.h),
                                 AppText.x2(
-                                  'جارٍ تحليل الصورة...',
+                                  s.isEnglish
+                                      ? 'Analyzing image...'
+                                      : 'جارٍ تحليل الصورة...',
                                   color: Colors.white,
                                   fullWidth: false,
                                 ),
                               ],
                             ),
                           ),
-
-                        // Classification result badge (top-left)
                         if (prediction != null)
                           Positioned(
                             top: 10,
                             right: 10,
                             child: Container(
                               padding: EdgeInsets.symmetric(
-                                  horizontal: 10.w, vertical: 6.h),
+                                horizontal: 10.w,
+                                vertical: 6.h,
+                              ),
                               decoration: BoxDecoration(
                                 color: AppColors.primary,
                                 borderRadius: BorderRadius.circular(20),
@@ -188,11 +241,16 @@ class _PostView extends StatelessWidget {
                               child: Row(
                                 mainAxisSize: MainAxisSize.min,
                                 children: [
-                                  const Icon(Icons.verified,
-                                      color: Colors.white, size: 14),
+                                  const Icon(
+                                    Icons.verified,
+                                    color: Colors.white,
+                                    size: 14,
+                                  ),
                                   SizedBox(width: 4.w),
                                   Text(
-                                    '${prediction.arabicLabel} · ${prediction.confidencePercent}',
+                                    prediction.isManualOverride
+                                        ? prediction.arabicLabel
+                                        : '${prediction.arabicLabel} · ${prediction.confidencePercent}',
                                     style: const TextStyle(
                                       color: Colors.white,
                                       fontSize: 12,
@@ -216,7 +274,7 @@ class _PostView extends StatelessWidget {
                     Expanded(
                       child: _ActionButton(
                         icon: Icons.photo_library_outlined,
-                        label: 'المعرض',
+                        label: s.gallery,
                         onTap: (isSubmitting || isClassifying)
                             ? null
                             : () => cubit.pickImage(fromCamera: false),
@@ -226,7 +284,7 @@ class _PostView extends StatelessWidget {
                     Expanded(
                       child: _ActionButton(
                         icon: Icons.camera_alt_outlined,
-                        label: 'الكاميرا',
+                        label: s.camera,
                         onTap: (isSubmitting || isClassifying)
                             ? null
                             : () => cubit.pickImage(fromCamera: true),
@@ -235,9 +293,66 @@ class _PostView extends StatelessWidget {
                   ],
                 ),
 
+                // ─── Category Confirmation / Manual Fallback ───────────────
+                if (showCategoryPicker) ...[
+                  SizedBox(height: 14.h),
+                  AppText.x2(
+                    s.confirmCategory,
+                    color: Theme.of(context).colorScheme.onSurface,
+                    fullWidth: false,
+                  ),
+                  SizedBox(height: 8.h),
+                  Wrap(
+                    spacing: 8.w,
+                    children: [
+                      _categoryChip(
+                        cubit,
+                        'trash',
+                        s.isEnglish ? 'Trash' : 'قمامة',
+                        prediction?.label.toLowerCase() == 'trash',
+                      ),
+                      _categoryChip(
+                        cubit,
+                        'flood',
+                        s.isEnglish ? 'Flooding' : 'فيضان',
+                        prediction?.label.toLowerCase() == 'flood',
+                      ),
+                      _categoryChip(
+                        cubit,
+                        'road',
+                        s.isEnglish ? 'Road Damage' : 'تلف في الطريق',
+                        prediction?.label.toLowerCase() == 'road',
+                      ),
+                    ],
+                  ),
+                ],
+
+                // ─── Optional Description + Live Triage Preview ───────────
+                if (prediction != null) ...[
+                  SizedBox(height: 14.h),
+                  TextField(
+                    controller: _descriptionController,
+                    maxLines: 2,
+                    enabled: !isSubmitting,
+                    onChanged: cubit.updateDescription,
+                    decoration: InputDecoration(
+                      hintText: s.descriptionHint,
+                      filled: true,
+                      fillColor: Theme.of(context).cardColor,
+                      border: OutlineInputBorder(
+                        borderRadius: BorderRadius.circular(12.r),
+                      ),
+                    ),
+                  ),
+                  if (triage != null) ...[
+                    SizedBox(height: 10.h),
+                    _TriageBanner(triage: triage, s: s),
+                  ],
+                ],
+
                 SizedBox(height: 16.h),
 
-                // ─── Location Button (shown only after classification passes)
+                // ─── Location Button ──────────────────────────────────────
                 if (prediction != null)
                   SizedBox(
                     height: 50.h,
@@ -262,10 +377,12 @@ class _PostView extends StatelessWidget {
                             ),
                       label: Text(
                         isFetchingLocation
-                            ? 'جارٍ تحديد الموقع...'
+                            ? (s.isEnglish
+                                ? 'Detecting location...'
+                                : 'جارٍ تحديد الموقع...')
                             : locationFetched != null
-                                ? '${locationFetched.lat.toStringAsFixed(4)}, ${locationFetched.lng.toStringAsFixed(4)}'
-                                : 'تحديد موقعي الحالي',
+                                ? '${locationFetched.district} (${locationFetched.lat.toStringAsFixed(4)}, ${locationFetched.lng.toStringAsFixed(4)})'
+                                : s.detectLocation,
                         style: const TextStyle(color: AppColors.primary),
                       ),
                       style: OutlinedButton.styleFrom(
@@ -282,9 +399,20 @@ class _PostView extends StatelessWidget {
                     ),
                   ),
 
-                SizedBox(height: 28.h),
+                // ─── Nearby Duplicate Confirmation Banner ─────────────────
+                if (locationFetched?.nearbyDuplicate != null) ...[
+                  SizedBox(height: 14.h),
+                  _DuplicateBanner(
+                    duplicate: locationFetched!.nearbyDuplicate!,
+                    s: s,
+                    isSubmitting: isSubmitting,
+                    onConfirm: cubit.confirmDuplicate,
+                  ),
+                ],
 
-                // ─── Submit Button (only active when location is ready) ────
+                SizedBox(height: 24.h),
+
+                // ─── Submit Button ────────────────────────────────────────
                 SizedBox(
                   height: 52.h,
                   child: ElevatedButton(
@@ -293,7 +421,8 @@ class _PostView extends StatelessWidget {
                         : cubit.submit,
                     style: ElevatedButton.styleFrom(
                       backgroundColor: AppColors.primary,
-                      disabledBackgroundColor: AppColors.x3.withValues(alpha: 0.4),
+                      disabledBackgroundColor:
+                          AppColors.x3.withValues(alpha: 0.4),
                       shape: RoundedRectangleBorder(
                         borderRadius: BorderRadius.circular(14.r),
                       ),
@@ -301,7 +430,7 @@ class _PostView extends StatelessWidget {
                     child: isSubmitting
                         ? const CircularProgressIndicator(color: Colors.white)
                         : AppText.h2(
-                            'إرسال البلاغ',
+                            s.submit,
                             color: Colors.white,
                             fullWidth: false,
                           ),
@@ -312,6 +441,20 @@ class _PostView extends StatelessWidget {
           );
         },
       ),
+    );
+  }
+
+  ChoiceChip _categoryChip(
+    PostCubit cubit,
+    String value,
+    String label,
+    bool selected,
+  ) {
+    return ChoiceChip(
+      label: Text(label),
+      selected: selected,
+      selectedColor: AppColors.primary.withValues(alpha: 0.2),
+      onSelected: (_) => cubit.selectManualCategory(value),
     );
   }
 
@@ -352,7 +495,8 @@ class _PostView extends StatelessWidget {
             style: ElevatedButton.styleFrom(
               backgroundColor: AppColors.primary,
               shape: RoundedRectangleBorder(
-                  borderRadius: BorderRadius.circular(8)),
+                borderRadius: BorderRadius.circular(8),
+              ),
             ),
             onPressed: () async {
               Navigator.pop(context);
@@ -395,8 +539,7 @@ class _PostView extends StatelessWidget {
               },
             ),
             ListTile(
-              leading:
-                  const Icon(Icons.camera_alt, color: AppColors.primary),
+              leading: const Icon(Icons.camera_alt, color: AppColors.primary),
               title: const Text('التقط صورة'),
               onTap: () {
                 Navigator.pop(context);
@@ -410,13 +553,101 @@ class _PostView extends StatelessWidget {
   }
 }
 
+class _TriageBanner extends StatelessWidget {
+  final ReportTriageResult triage;
+  final AppStrings s;
+
+  const _TriageBanner({required this.triage, required this.s});
+
+  @override
+  Widget build(BuildContext context) {
+    final sevColor = switch (triage.severity) {
+      ReportSeverity.critical => AppColors.redError,
+      ReportSeverity.medium => Colors.orange,
+      ReportSeverity.low => AppColors.success,
+    };
+    final sevText =
+        s.isEnglish ? triage.severity.englishLabel : triage.severity.arabicLabel;
+    final deptText = s.isEnglish ? triage.departmentEn : triage.departmentAr;
+
+    return Container(
+      padding: EdgeInsets.all(10.w),
+      decoration: BoxDecoration(
+        color: sevColor.withValues(alpha: 0.1),
+        borderRadius: BorderRadius.circular(10.r),
+        border: Border.all(color: sevColor.withValues(alpha: 0.3)),
+      ),
+      child: Row(
+        children: [
+          Icon(Icons.shield_outlined, color: sevColor, size: 20.r),
+          SizedBox(width: 8.w),
+          Expanded(
+            child: Text(
+              '${s.severity}: $sevText · ${s.department}: $deptText',
+              style: TextStyle(fontSize: 12.sp, fontWeight: FontWeight.w600),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+class _DuplicateBanner extends StatelessWidget {
+  final NearbyDuplicateIssue duplicate;
+  final AppStrings s;
+  final bool isSubmitting;
+  final VoidCallback onConfirm;
+
+  const _DuplicateBanner({
+    required this.duplicate,
+    required this.s,
+    required this.isSubmitting,
+    required this.onConfirm,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      padding: EdgeInsets.all(12.w),
+      decoration: BoxDecoration(
+        color: Colors.amber.withValues(alpha: 0.14),
+        borderRadius: BorderRadius.circular(12.r),
+        border: Border.all(color: Colors.amber.shade700),
+      ),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Text(
+            '${s.duplicateFound} (${duplicate.distanceMeters.round()}m · ${duplicate.upvotes} تأكيد)',
+            style: TextStyle(
+              fontWeight: FontWeight.bold,
+              fontSize: 13.sp,
+            ),
+          ),
+          SizedBox(height: 8.h),
+          ElevatedButton(
+            onPressed: isSubmitting ? null : onConfirm,
+            style: ElevatedButton.styleFrom(
+              backgroundColor: Colors.amber.shade800,
+            ),
+            child: Text(
+              s.upvoteExisting,
+              style: const TextStyle(color: Colors.white),
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
 class _ActionButton extends StatelessWidget {
   final IconData icon;
   final String label;
   final VoidCallback? onTap;
 
-  const _ActionButton(
-      {required this.icon, required this.label, this.onTap});
+  const _ActionButton({required this.icon, required this.label, this.onTap});
 
   @override
   Widget build(BuildContext context) {
@@ -426,8 +657,7 @@ class _ActionButton extends StatelessWidget {
       label: Text(label, style: const TextStyle(color: AppColors.primary)),
       style: OutlinedButton.styleFrom(
         side: const BorderSide(color: AppColors.primary),
-        shape:
-            RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
+        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(12)),
         padding: const EdgeInsets.symmetric(vertical: 12),
       ),
     );

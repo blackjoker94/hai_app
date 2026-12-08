@@ -1,14 +1,14 @@
-
-
 class PredictionResult {
   final int index;
   final String label;
   final double confidence;
+  final bool isManualOverride;
 
-  PredictionResult({
+  const PredictionResult({
     required this.index,
     required this.label,
     required this.confidence,
+    this.isManualOverride = false,
   });
 
   factory PredictionResult.fromMap(Map<String, dynamic> map) {
@@ -19,6 +19,7 @@ class PredictionResult {
     );
   }
 
+  bool get isBorderline => confidence >= 0.40 && confidence < 0.65;
 
   String get arabicLabel {
     switch (label.toLowerCase()) {

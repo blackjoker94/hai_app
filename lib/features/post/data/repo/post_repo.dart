@@ -1,11 +1,31 @@
 import 'dart:io';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:hai_app/core/network/errors/failure.dart';
 import 'package:hai_app/core/services/cloudinary_service.dart';
 import 'package:hai_app/core/services/firebase_auth_service.dart';
+import 'package:hai_app/features/home/data/models/hero_progress.dart';
 import 'package:hai_app/features/post/data/models/post_model.dart';
 import 'package:injectable/injectable.dart';
+
+class NearbyDuplicateIssue {
+  final String id;
+  final String category;
+  final String title;
+  final String district;
+  final int upvotes;
+  final double distanceMeters;
+
+  const NearbyDuplicateIssue({
+    required this.id,
+    required this.category,
+    required this.title,
+    required this.district,
+    required this.upvotes,
+    required this.distanceMeters,
+  });
+}
 
 @lazySingleton
 class PostRepo {
@@ -26,6 +46,11 @@ class PostRepo {
     required double lat,
     required double lng,
     required String title,
+    String district = 'القاهرة',
+    String description = '',
+    String severity = 'medium',
+    String department = '',
+    Map<String, dynamic>? aiFeedback,
   }) async {
     try {
       final user = _authService.currentUser;
@@ -38,41 +63,72 @@ class PostRepo {
       final imageUrl = await _cloudinaryService.uploadImage(image);
 
       // 2. Fetch user name
-      final userName = await _storage.read(key: 'user_name') ?? user?.displayName ?? 'مواطن';
+      final userName = await _storage.read(key: 'user_name') ??
+          user?.displayName ??
+          'مواطن';
+      final userRef = _firestore.collection('users').doc(userId);
 
-      // 3. Atomic Batch Write: Add Post + Increment Points
+      // 3. Atomic Batch Write: Post + Active Issue + User Points
       final batch = _firestore.batch();
       final postDocRef = _firestore.collection('posts').doc();
+      final activeIssueRef =
+          _firestore.collection('active_issues').doc(postDocRef.id);
 
-      final postData = {
+      final postData = <String, dynamic>{
         'title': title,
         'imageUrl': imageUrl,
         'location': {
           'lat': lat,
           'long': lng,
         },
-        'district': 'معادي',
+        'district': district.trim().isEmpty ? 'القاهرة' : district.trim(),
         'status': 'قيد المراجعه',
+        'severity': severity,
+        'upvotes': 1,
         'creatorId': userId,
         'creatorName': userName,
         'createdAt': FieldValue.serverTimestamp(),
         'updatedAt': FieldValue.serverTimestamp(),
       };
+      if (description.trim().isNotEmpty) {
+        postData['description'] = description.trim();
+      }
+      if (department.trim().isNotEmpty) {
+        postData['department'] = department.trim();
+      }
+      if (aiFeedback != null) {
+        postData['aiFeedback'] = aiFeedback;
+      }
 
       batch.set(postDocRef, postData);
-      batch.update(
-        _firestore.collection('users').doc(userId),
-        {'points': FieldValue.increment(25)},
-      );
+      batch.set(activeIssueRef, {
+        'category': title,
+        'title': title,
+        'district': district.trim().isEmpty ? 'القاهرة' : district.trim(),
+        'lat': lat,
+        'long': lng,
+        'status': 'قيد المراجعه',
+        'severity': severity,
+        'upvotes': 1,
+        'upvotedBy': [userId],
+        'createdAt': FieldValue.serverTimestamp(),
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+      batch.update(userRef, {'points': FieldValue.increment(25)});
 
       await batch.commit();
 
       // 4. Fetch authoritative points from Firestore to prevent drift
-      final userDoc = await _firestore.collection('users').doc(userId).get();
+      final userDoc = await userRef.get();
       final actualPoints = (userDoc.data()?['points'] as num?)?.toInt() ?? 25;
 
-      // 5. Update cached points in secure storage
+      // 5. Update cached points in secure storage & best-effort leaderboard sync
       await _storage.write(key: 'user_points', value: actualPoints.toString());
+      await _syncLeaderboard(
+        userId: userId,
+        name: userName,
+        points: actualPoints,
+      );
 
       return PostModel(
         id: postDocRef.id,
@@ -86,6 +142,122 @@ class PostRepo {
     } catch (e) {
       if (e is Failure) rethrow;
       throw ServerFailure(e.toString().replaceAll('Exception: ', ''));
+    }
+  }
+
+  Future<NearbyDuplicateIssue?> findNearbyDuplicate({
+    required double lat,
+    required double lng,
+    required String category,
+    double radiusMeters = 100,
+  }) async {
+    try {
+      final uid = _authService.currentUserId;
+      final snapshot = await _firestore
+          .collection('active_issues')
+          .where('category', isEqualTo: category.toLowerCase())
+          .get();
+
+      NearbyDuplicateIssue? closest;
+      for (final doc in snapshot.docs) {
+        final data = doc.data();
+        final status = (data['status'] as String? ?? '').trim();
+        if (status == 'تم التصليح' || status == 'تم حل المشكلة يا بطل') {
+          continue;
+        }
+        final upvotedBy = (data['upvotedBy'] as List?)
+                ?.map((e) => e.toString())
+                .toList() ??
+            const [];
+        if (uid != null && upvotedBy.contains(uid)) {
+          continue;
+        }
+
+        final issueLat = (data['lat'] as num?)?.toDouble();
+        final issueLng = (data['long'] as num?)?.toDouble();
+        if (issueLat == null || issueLng == null) continue;
+
+        final distance = Geolocator.distanceBetween(
+          lat,
+          lng,
+          issueLat,
+          issueLng,
+        );
+        if (distance <= radiusMeters &&
+            (closest == null || distance < closest.distanceMeters)) {
+          closest = NearbyDuplicateIssue(
+            id: doc.id,
+            category: data['category'] as String? ?? category,
+            title: data['title'] as String? ?? category,
+            district: data['district'] as String? ?? '',
+            upvotes: (data['upvotes'] as num?)?.toInt() ?? 1,
+            distanceMeters: distance,
+          );
+        }
+      }
+      return closest;
+    } catch (_) {
+      return null;
+    }
+  }
+
+  Future<int> upvoteIssue(String issueId) async {
+    try {
+      final user = _authService.currentUser;
+      final userId = user?.uid;
+      if (userId == null) {
+        throw const ServerFailure('يجب تسجيل الدخول لتأكيد المشكلة');
+      }
+
+      final userName = await _storage.read(key: 'user_name') ??
+          user?.displayName ??
+          'مواطن';
+      final userRef = _firestore.collection('users').doc(userId);
+      final userDoc = await userRef.get();
+      final currentPoints = (userDoc.data()?['points'] as num?)?.toInt() ?? 0;
+      final nextPoints = currentPoints + 10;
+
+      final issueRef = _firestore.collection('active_issues').doc(issueId);
+
+      final batch = _firestore.batch();
+      batch.update(issueRef, {
+        'upvotes': FieldValue.increment(1),
+        'upvotedBy': FieldValue.arrayUnion([userId]),
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
+      batch.update(userRef, {'points': FieldValue.increment(10)});
+
+      await batch.commit();
+      await _storage.write(key: 'user_points', value: nextPoints.toString());
+      await _syncLeaderboard(
+        userId: userId,
+        name: userName,
+        points: nextPoints,
+      );
+      return nextPoints;
+    } catch (e) {
+      if (e is Failure) rethrow;
+      throw ServerFailure(e.toString().replaceAll('Exception: ', ''));
+    }
+  }
+
+  Future<void> _syncLeaderboard({
+    required String userId,
+    required String name,
+    required int points,
+  }) async {
+    try {
+      await _firestore.collection('leaderboard').doc(userId).set(
+        {
+          'name': name,
+          'points': points,
+          'rank': HeroProgress.fromPoints(points).currentRank,
+          'updatedAt': FieldValue.serverTimestamp(),
+        },
+        SetOptions(merge: true),
+      );
+    } catch (_) {
+      // Best-effort leaderboard sync
     }
   }
 }
