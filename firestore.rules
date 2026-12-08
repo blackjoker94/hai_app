@@ -3,38 +3,150 @@ rules_version = '2';
 service cloud.firestore {
   match /databases/{database}/documents {
 
-    // Helper function to check if user is authenticated
+    // ===============================================================
+    // Assumed Data Model
+    // ===============================================================
+    //
+    // Collection: users
+    // Document ID: {userId} (matches Firebase Auth UID)
+    // Fields:
+    //   - isAdmin: bool (required on app registration, false for citizens, immutable by non-admins)
+    //   - name: string (non-empty, <= 100 chars)
+    //   - nationalId: string (<= 30 chars)
+    //   - address: string (<= 300 chars)
+    //   - email: string (<= 254 chars)
+    //   - points: int (>= 0; starts at 0, owner update limited to unchanged or +25)
+    //   - createdAt: timestamp (immutable after creation)
+    //   - updatedAt: timestamp (optional)
+    //
+    // Collection: posts
+    // Document ID: {postId} (auto-generated)
+    // Fields:
+    //   - title: string (required on create, 1..100 chars)
+    //   - imageUrl: string (required on create, 1..2048 chars)
+    //   - location: map (required on create, { lat: number [-90..90], long: number [-180..180] })
+    //   - district: string (optional, <= 100 chars)
+    //   - status: string (required on create == 'قيد المراجعه'; admin updates in ['قيد المراجعه', 'تحت التصليح', 'تم التصليح']; immutable by creator)
+    //   - creatorId: string (required on create == request.auth.uid; immutable by creator)
+    //   - creatorName: string (required on create, <= 100 chars)
+    //   - createdAt: timestamp (immutable by creator)
+    //   - updatedAt: timestamp (optional)
+    //
+    // Collection: employees
+    // Document ID: {empId}
+    // Fields:
+    //   - name, district, role, tasks, status, statusType (read by authenticated dashboard/app users; written only by admins)
+    //
+    // ===============================================================
+
+    // ===============================================================
+    // Helper Functions
+    // ===============================================================
+
+    // Check if user is authenticated
     function isAuthenticated() {
       return request.auth != null;
     }
 
-    // Helper function to check if caller is an admin
+    // Check if user owns the resource (for user-owned documents)
+    function isOwner(userId) {
+      return isAuthenticated() && request.auth.uid == userId;
+    }
+
+    // Check if caller is an admin via custom claim OR users/{uid}.isAdmin == true
     function isAdmin() {
       return isAuthenticated() && (
         request.auth.token.admin == true ||
         (exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
-         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.isAdmin == true)
+         get(/databases/$(database)/documents/users/$(request.auth.uid)).data.get('isAdmin', false) == true)
       );
     }
 
-    // ── USERS ─────────────────────────────────────────
+    // Validate required fields exist
+    function hasRequiredFields(fields) {
+      return request.resource.data.keys().hasAll(fields);
+    }
+
+    // Validate that the document contains only the allowed fields
+    function hasOnlyAllowedFields(fields) {
+      return request.resource.data.keys().hasOnly(fields);
+    }
+
+    // Validate that immutable fields have not changed
+    function areImmutableFieldsUnchanged(fields) {
+      return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
+    }
+
+    // ===============================================================
+    // Domain Validators
+    // ===============================================================
+
+    function isValidUser(data) {
+      return (!('isAdmin' in data) || data.isAdmin is bool) &&
+             (!('points' in data) || (data.points is int && data.points >= 0)) &&
+             (!('name' in data) || (data.name is string && data.name.size() > 0 && data.name.size() <= 100)) &&
+             (!('nationalId' in data) || (data.nationalId is string && data.nationalId.size() <= 30)) &&
+             (!('address' in data) || (data.address is string && data.address.size() <= 300)) &&
+             (!('email' in data) || (data.email is string && data.email.size() <= 254)) &&
+             (!('createdAt' in data) || data.createdAt is timestamp) &&
+             (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    function isValidLocation(loc) {
+      return loc is map &&
+             loc.lat is number &&
+             loc.long is number &&
+             loc.lat >= -90 && loc.lat <= 90 &&
+             loc.long >= -180 && loc.long <= 180;
+    }
+
+    function isValidPostStatus(status) {
+      return status is string &&
+             status in ['قيد المراجعه', 'تحت التصليح', 'تم التصليح'];
+    }
+
+    function isValidPost(data) {
+      return (!('title' in data) || (data.title is string && data.title.size() > 0 && data.title.size() <= 100)) &&
+             (!('imageUrl' in data) || (data.imageUrl is string && data.imageUrl.size() > 0 && data.imageUrl.size() <= 2048)) &&
+             (!('creatorId' in data) || (data.creatorId is string && data.creatorId.size() > 0 && data.creatorId.size() <= 128)) &&
+             (!('creatorName' in data) || (data.creatorName is string && data.creatorName.size() <= 100)) &&
+             (!('location' in data) || isValidLocation(data.location)) &&
+             (!('district' in data) || (data.district is string && data.district.size() <= 100)) &&
+             (!('status' in data) || (data.status is string && data.status.size() <= 50)) &&
+             (!('updatedAt' in data) || data.updatedAt is timestamp);
+    }
+
+    // ── USERS ─────────────────────────────────────────────────────
     match /users/{userId} {
       // User can read their own profile; admins can read any user profile
       allow read: if isAuthenticated() && (request.auth.uid == userId || isAdmin());
 
-      // User can create their own doc during registration (points must start at 0, isAdmin must be false)
-      allow create: if isAuthenticated() && request.auth.uid == userId && (
-        (request.resource.data.get('isAdmin', false) == false && request.resource.data.get('points', 0) == 0) ||
-        isAdmin()
-      );
+      // User can create their own doc during registration/login (points must start at 0, isAdmin must be false)
+      allow create: if isOwner(userId) &&
+                       hasOnlyAllowedFields(['isAdmin', 'name', 'nationalId', 'address', 'email', 'points', 'createdAt']) &&
+                       isValidUser(request.resource.data) &&
+                       (
+                         (request.resource.data.get('isAdmin', false) == false &&
+                          request.resource.data.get('points', 0) == 0) ||
+                         isAdmin()
+                       );
 
       // User can update their own profile:
-      // 1. Cannot self-promote to admin
-      // 2. Points can only remain unchanged OR increment by exactly 25 (report creation reward)
+      // 1. Cannot self-promote to admin or change createdAt
+      // 2. Points can only remain unchanged OR increment by exactly +25
+      //    NOTE: Client-side +25 points increment is allowed because PostRepo.createPost uses
+      //    a client WriteBatch on the Spark plan without Cloud Functions. Moving report
+      //    creation/rewards to Cloud Functions (Blaze plan) would be required to fully
+      //    prevent client-side point farming.
       // Admins can update any user without restrictions
       allow update: if isAuthenticated() && (
         (
           request.auth.uid == userId &&
+          isValidUser(request.resource.data) &&
+          areImmutableFieldsUnchanged(['createdAt']) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'nationalId', 'address', 'email', 'points', 'updatedAt']) &&
+          (!('name' in resource.data) || 'name' in request.resource.data) &&
+          (!('email' in resource.data) || 'email' in request.resource.data) &&
           request.resource.data.get('isAdmin', false) == resource.data.get('isAdmin', false) &&
           (
             request.resource.data.get('points', 0) == resource.data.get('points', 0) ||
@@ -48,32 +160,60 @@ service cloud.firestore {
       allow delete: if isAdmin();
     }
 
-    // ── POSTS (Citizen Reports) ─────────────────────────
+    // ── POSTS (Citizen Reports) ───────────────────────────────────
     match /posts/{postId} {
-      // Any authenticated user can read posts
-      allow read: if isAuthenticated();
+      // Users can read only their own posts; admins can read all posts
+      allow read: if isAuthenticated() && (resource.data.creatorId == request.auth.uid || isAdmin());
 
-      // Any authenticated user can create a post (must bind creatorId to their uid)
-      allow create: if isAuthenticated() && request.resource.data.creatorId == request.auth.uid;
+      // Authenticated users can create a post bound to their own uid with initial status 'قيد المراجعه'
+      allow create: if isAuthenticated() &&
+                       hasOnlyAllowedFields(['title', 'imageUrl', 'location', 'district', 'status', 'creatorId', 'creatorName', 'createdAt', 'updatedAt']) &&
+                       hasRequiredFields(['title', 'imageUrl', 'location', 'status', 'creatorId', 'creatorName']) &&
+                       isValidPost(request.resource.data) &&
+                       request.resource.data.location.keys().hasOnly(['lat', 'long']) &&
+                       request.resource.data.creatorId == request.auth.uid &&
+                       request.resource.data.status == 'قيد المراجعه' &&
+                       (!('createdAt' in request.resource.data) || request.resource.data.createdAt is timestamp);
 
-      // Creator can update their post, OR admins can update any post (e.g. status changes)
+      // Admins can update posts (status changes restricted to allowed enum values);
+      // Creators can update their own posts but cannot change status, creatorId, or createdAt
       allow update: if isAuthenticated() && (
-        resource.data.creatorId == request.auth.uid || isAdmin()
+        (
+          isAdmin() &&
+          isValidPost(request.resource.data) &&
+          (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['status']) ||
+           isValidPostStatus(request.resource.data.status))
+        ) ||
+        (
+          resource.data.creatorId == request.auth.uid &&
+          isValidPost(request.resource.data) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['title', 'imageUrl', 'location', 'district', 'creatorName', 'updatedAt']) &&
+          !request.resource.data.diff(resource.data).affectedKeys().hasAny(['status', 'creatorId', 'createdAt']) &&
+          (!request.resource.data.diff(resource.data).affectedKeys().hasAny(['location']) ||
+           request.resource.data.location.keys().hasOnly(['lat', 'long'])) &&
+          (!('title' in resource.data) || 'title' in request.resource.data) &&
+          (!('imageUrl' in resource.data) || 'imageUrl' in request.resource.data) &&
+          (!('location' in resource.data) || 'location' in request.resource.data) &&
+          (!('creatorName' in resource.data) || 'creatorName' in request.resource.data)
+        )
       );
 
-      // Creator can delete their post; admins can delete any post
-      allow delete: if isAuthenticated() && (
-        resource.data.creatorId == request.auth.uid || isAdmin()
-      );
+      // Creator can delete their own post; admins can delete any post
+      allow delete: if isAuthenticated() && (resource.data.creatorId == request.auth.uid || isAdmin());
     }
 
-    // ── EMPLOYEES ─────────────────────────────────────
+    // ── EMPLOYEES ─────────────────────────────────────────────────
     match /employees/{empId} {
       // Any authenticated user can read employee profiles
       allow read: if isAuthenticated();
 
       // Only admins can create, update, or delete municipal employees
       allow write: if isAdmin();
+    }
+
+    // ── DEFAULT DENY ──────────────────────────────────────────────
+    match /{document=**} {
+      allow read, write: if false;
     }
   }
 }
