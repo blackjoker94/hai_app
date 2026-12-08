@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hai_app/app_router.dart';
 import 'package:hai_app/core/helpers/route_names.dart';
+import 'package:hai_app/features/home/data/models/report_model.dart';
 
 void main() {
   group('AppRouter', () {
@@ -17,12 +18,30 @@ void main() {
         RouteNames.homeRoot,
         RouteNames.notifications,
         RouteNames.myReports,
+        RouteNames.leaderboard,
         RouteNames.coupons,
         RouteNames.posts,
       ]) {
         final route = router.generateRoute(RouteSettings(name: routeName));
         expect(route, isA<MaterialPageRoute<dynamic>>(), reason: routeName);
       }
+    });
+
+    test('returns ReportDetailsScreen route when valid Report argument passed', () {
+      const report = Report(
+        id: 'rep_1',
+        rawTitle: 'trash',
+        imageUrl: 'https://example.com/a.jpg',
+        status: 'قيد المراجعه',
+        createdAt: '2026-09-01T12:00:00Z',
+      );
+      final route = router.generateRoute(
+        const RouteSettings(
+          name: RouteNames.reportDetails,
+          arguments: report,
+        ),
+      );
+      expect(route, isA<MaterialPageRoute<dynamic>>());
     });
 
     test('handles chat route with valid map arguments without throwing', () {
