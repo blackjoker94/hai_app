@@ -7,6 +7,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:get_it/get_it.dart';
+import 'package:hai_app/core/helpers/route_names.dart';
 
 import 'package:hai_app/core/styling/app_colors.dart';
 import 'package:hai_app/core/styling/app_images.dart';
@@ -45,7 +46,7 @@ class IdCardScreen extends StatelessWidget {
                       ),
                       boxShadow: [
                         BoxShadow(
-                          color: Colors.black.withOpacity(0.05),
+                          color: Colors.black.withValues(alpha: 0.05),
                           blurRadius: 8,
                           offset: const Offset(2, 3),
                         ),
@@ -103,7 +104,17 @@ class IdCardScreen extends StatelessWidget {
               AuthButton(
                 text: 'إلغاء',
                 btnColor: AppColors.card,
-                onTap: () => Navigator.pop(context),
+                onTap: () {
+                  if (Navigator.canPop(context)) {
+                    Navigator.pop(context);
+                  } else {
+                    Navigator.pushNamedAndRemoveUntil(
+                      context,
+                      RouteNames.homeRoot,
+                      (route) => false,
+                    );
+                  }
+                },
               ),
             ],
           ),

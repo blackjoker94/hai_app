@@ -116,6 +116,8 @@ class _SelfieScreenState extends State<SelfieScreen> {
   // ── BlocListener ───────────────────────────────────────────────────────────
 
   void _handleStateChange(BuildContext context, FaceVerificationState state) {
+    if (!(ModalRoute.of(context)?.isCurrent ?? true)) return;
+
     if (state is FaceVerificationMatchSuccess) {
       _showResultDialog(
         context,
@@ -175,8 +177,11 @@ class _SelfieScreenState extends State<SelfieScreen> {
             TextButton(
               onPressed: () {
                 Navigator.pop(context); // close dialog
-                // TODO: navigate to the next sign-up step
-                Navigator.pushNamed(context, RouteNames.homeRoot);
+                Navigator.pushNamedAndRemoveUntil(
+                  context,
+                  RouteNames.homeRoot,
+                  (route) => false,
+                );
               },
               child: const Text('متابعة'),
             )
@@ -208,7 +213,7 @@ class _SelfieScreenState extends State<SelfieScreen> {
         ),
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.05),
+            color: Colors.black.withValues(alpha: 0.05),
             blurRadius: 8,
             offset: const Offset(2, 3),
           ),
@@ -271,7 +276,7 @@ class _SelfieScreenState extends State<SelfieScreen> {
                     child: const CircularProgressIndicator(strokeWidth: 2),
                   ),
                   SizedBox(width: 8.w),
-                  AppText.x3('جاري مقارنة الوجوه...'),
+                  AppText.x3('جاري مقارنة الوجوه...', fullWidth: false),
                 ],
               ),
               SizedBox(height: 16.h),

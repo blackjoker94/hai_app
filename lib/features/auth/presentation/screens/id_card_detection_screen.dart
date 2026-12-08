@@ -21,14 +21,43 @@ class IdCardDetectionScreen extends StatefulWidget {
 }
 
 class _IdCardDetectionScreenState extends State<IdCardDetectionScreen> {
+  ui.Image? _decodedImage;
+  String? _decodedImagePath;
+
   @override
   void initState() {
     super.initState();
     // Auto-open the gallery immediately when the screen mounts —
     // so the user doesn't have to tap a button twice.
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
       context.read<IdCardCubit>().pickAndDetect();
     });
+  }
+
+  @override
+  void dispose() {
+    _decodedImage?.dispose();
+    _decodedImage = null;
+    super.dispose();
+  }
+
+  Future<void> _ensureImageDecoded(File file) async {
+    if (_decodedImagePath == file.path && _decodedImage != null) return;
+    try {
+      final image = await _decodeImage(file);
+      if (!mounted) {
+        image.dispose();
+        return;
+      }
+      _decodedImage?.dispose();
+      setState(() {
+        _decodedImage = image;
+        _decodedImagePath = file.path;
+      });
+    } catch (_) {
+      // If decoding fails, image still renders without the bounding box overlay.
+    }
   }
 
   @override
@@ -40,6 +69,10 @@ class _IdCardDetectionScreenState extends State<IdCardDetectionScreen> {
           padding: AppPadding.symmetricPadding(16, 24),
           child: BlocConsumer<IdCardCubit, IdCardState>(
             listener: (context, state) {
+              if (state is IdCardSuccess) {
+                _ensureImageDecoded(state.imageFile);
+              }
+
               if (state is IdCardError && !state.isCancelled) {
                 ScaffoldMessenger.of(context).showSnackBar(
                   SnackBar(
@@ -176,42 +209,36 @@ class _IdCardDetectionScreenState extends State<IdCardDetectionScreen> {
   }
 
   /// Shows the picked image with a green bounding box drawn over the
-  /// detected face. Uses a FutureBuilder to decode the image's real
-  /// pixel dimensions for accurate coordinate scaling.
+  /// detected face. Uses cached decoded image dimensions for accurate
+  /// coordinate scaling without leaking GPU textures across rebuilds.
   Widget _buildImageWithOverlay(IdCardSuccess state) {
+    final decoded = _decodedImagePath == state.imageFile.path ? _decodedImage : null;
     return ClipRRect(
       borderRadius: BorderRadius.circular(16.r),
       child: LayoutBuilder(
         builder: (context, constraints) {
-          return FutureBuilder<ui.Image>(
-            future: _decodeImage(state.imageFile),
-            builder: (context, snapshot) {
-              // Show the image immediately while we decode dimensions.
-              // The bounding box overlay appears once dimensions are ready.
-              return Stack(
-                alignment: Alignment.center,
-                children: [
-                  Image.file(
-                    state.imageFile,
-                    fit: BoxFit.contain,
-                    width: constraints.maxWidth,
-                    height: constraints.maxHeight,
-                  ),
-                  if (snapshot.hasData)
-                    Positioned.fill(
-                      child: CustomPaint(
-                        painter: FaceBoundingBoxPainter(
-                          face: state.face,
-                          imageWidth: snapshot.data!.width.toDouble(),
-                          imageHeight: snapshot.data!.height.toDouble(),
-                          displayWidth: constraints.maxWidth,
-                          displayHeight: constraints.maxHeight,
-                        ),
-                      ),
+          return Stack(
+            alignment: Alignment.center,
+            children: [
+              Image.file(
+                state.imageFile,
+                fit: BoxFit.contain,
+                width: constraints.maxWidth,
+                height: constraints.maxHeight,
+              ),
+              if (decoded != null)
+                Positioned.fill(
+                  child: CustomPaint(
+                    painter: FaceBoundingBoxPainter(
+                      face: state.face,
+                      imageWidth: decoded.width.toDouble(),
+                      imageHeight: decoded.height.toDouble(),
+                      displayWidth: constraints.maxWidth,
+                      displayHeight: constraints.maxHeight,
                     ),
-                ],
-              );
-            },
+                  ),
+                ),
+            ],
           );
         },
       ),
@@ -327,7 +354,7 @@ class FaceBoundingBoxPainter extends CustomPainter {
     canvas.drawRRect(
       RRect.fromRectAndRadius(displayBbox, const Radius.circular(8)),
       Paint()
-        ..color = Colors.greenAccent.withOpacity(0.15)
+        ..color = Colors.greenAccent.withValues(alpha: 0.15)
         ..style = PaintingStyle.fill,
     );
 

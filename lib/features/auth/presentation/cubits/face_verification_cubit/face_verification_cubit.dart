@@ -2,7 +2,7 @@
 
 import 'dart:io';
 
-import 'package:bloc/bloc.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:camera/camera.dart';
 import 'package:flutter/foundation.dart';
 import 'package:injectable/injectable.dart';
@@ -45,18 +45,23 @@ class FaceVerificationCubit extends Cubit<FaceVerificationState> {
 
   // ── Stage 2: Live camera detection (SelfieCameraScreen calls this) ─────────
 
+  bool get _isLockedForLiveDetection =>
+      state is FaceVerificationCapturing ||
+      state is FaceVerificationPhotoCaptured ||
+      state is FaceVerificationComparing ||
+      state is FaceVerificationMatchSuccess ||
+      state is FaceVerificationMatchFailed;
+
   /// Called every frame from the camera image stream.
   /// Silently dropped when:
   ///   • the frame rate limiter hasn't elapsed
   ///   • the detector is already busy (_isProcessing)
   ///   • the cubit is in a state that doesn't need live detection
-  void onCameraFrame(CameraImage frame) async {
+  Future<void> onCameraFrame(CameraImage frame) async {
     // Stop processing once a photo is captured or the comparison has started.
-    if (state is FaceVerificationCapturing  ||
-        state is FaceVerificationPhotoCaptured ||
-        state is FaceVerificationComparing   ||
-        state is FaceVerificationMatchSuccess ||
-        state is FaceVerificationMatchFailed) return;
+    if (_isLockedForLiveDetection) {
+      return;
+    }
 
     final now = DateTime.now().millisecondsSinceEpoch;
     if (_isProcessing || (now - _lastFrameTimestamp) < _frameIntervalMs) return;
@@ -64,33 +69,35 @@ class FaceVerificationCubit extends Cubit<FaceVerificationState> {
     _isProcessing = true;
     _lastFrameTimestamp = now;
 
-    debugPrint(
-      '[FaceVerificationCubit] Frame '
-      '${frame.width}×${frame.height} '
-      'planes: ${frame.planes.length}',
-    );
-
-    final (failure, face) = await _repository.detectLiveFace(frame);
-
-    if (isClosed) return;
-
-    if (failure != null) {
-      debugPrint('[FaceVerificationCubit] ❌ ${failure.message}');
-      // Only emit error for real failures — "no face found" is normal.
-      emit(FaceVerificationError(failure.message));
-    } else if (face != null) {
+    try {
       debugPrint(
-        '[FaceVerificationCubit] ✅ Face '
-        'trackingId:${face.trackingId} '
-        'eyesOpen:${face.areEyesOpen()} '
-        'smiling:${face.smilingProbability?.toStringAsFixed(2)}',
+        '[FaceVerificationCubit] Frame '
+        '${frame.width}×${frame.height} '
+        'planes: ${frame.planes.length}',
       );
-      emit(FaceVerificationFaceDetected(face));
-    } else {
-      emit(FaceVerificationInitial());
-    }
 
-    _isProcessing = false;
+      final (failure, face) = await _repository.detectLiveFace(frame);
+
+      if (isClosed || _isLockedForLiveDetection) return;
+
+      if (failure != null) {
+        debugPrint('[FaceVerificationCubit] ❌ ${failure.message}');
+        // Only emit error for real failures — "no face found" is normal.
+        emit(FaceVerificationError(failure.message));
+      } else if (face != null) {
+        debugPrint(
+          '[FaceVerificationCubit] ✅ Face '
+          'trackingId:${face.trackingId} '
+          'eyesOpen:${face.areEyesOpen()} '
+          'smiling:${face.smilingProbability?.toStringAsFixed(2)}',
+        );
+        emit(FaceVerificationFaceDetected(face));
+      } else {
+        emit(FaceVerificationInitial());
+      }
+    } finally {
+      _isProcessing = false;
+    }
   }
 
   /// Called immediately when the shutter button is tapped, BEFORE

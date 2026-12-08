@@ -1,7 +1,7 @@
 // lib/features/auth/presentation/cubit/id_card_cubit/id_card_cubit.dart
 
 import 'dart:io';
-import 'package:bloc/bloc.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter/foundation.dart';
 import 'package:injectable/injectable.dart';
 import 'package:hai_app/core/services/face_detection_models.dart';

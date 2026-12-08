@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:io';
 
 import 'package:camera/camera.dart';
@@ -17,6 +18,7 @@ class SelfieCameraScreen extends StatefulWidget {
 class _SelfieCameraScreenState extends State<SelfieCameraScreen> {
   final CameraService _cameraService = GetIt.I<CameraService>();
   bool _isCameraInitialized = false;
+  String? _cameraError;
 
   @override
   void initState() {
@@ -25,6 +27,12 @@ class _SelfieCameraScreenState extends State<SelfieCameraScreen> {
   }
 
   Future<void> _initializeCamera() async {
+    if (mounted) {
+      setState(() {
+        _cameraError = null;
+        _isCameraInitialized = false;
+      });
+    }
     try {
       await _cameraService.initialize(
         lens: CameraLensDirection.front,
@@ -36,6 +44,11 @@ class _SelfieCameraScreenState extends State<SelfieCameraScreen> {
       _startStream();
     } catch (e) {
       debugPrint('Camera initialization error: $e');
+      if (!mounted) return;
+      setState(() {
+        _cameraError =
+            'تعذّر تشغيل الكاميرا. يرجى التأكد من منح إذن الكاميرا.';
+      });
     }
   }
 
@@ -94,9 +107,14 @@ class _SelfieCameraScreenState extends State<SelfieCameraScreen> {
     Navigator.pop(context, photo);
   }
 
+  Future<void> _releaseCamera() async {
+    await _stopStream();
+    await _cameraService.dispose();
+  }
+
   @override
   void dispose() {
-    _stopStream();
+    unawaited(_releaseCamera());
     super.dispose();
   }
 
@@ -116,7 +134,32 @@ class _SelfieCameraScreenState extends State<SelfieCameraScreen> {
             return Stack(
               children: [
                 // Camera preview
-                if (_isCameraInitialized && _cameraService.controller != null)
+                if (_cameraError != null)
+                  Center(
+                    child: Padding(
+                      padding: const EdgeInsets.symmetric(horizontal: 24),
+                      child: Column(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(Icons.videocam_off,
+                              color: Colors.redAccent, size: 48),
+                          const SizedBox(height: 12),
+                          Text(
+                            _cameraError!,
+                            textAlign: TextAlign.center,
+                            style: const TextStyle(
+                                color: Colors.white, fontSize: 15),
+                          ),
+                          const SizedBox(height: 16),
+                          ElevatedButton(
+                            onPressed: _initializeCamera,
+                            child: const Text('إعادة المحاولة'),
+                          ),
+                        ],
+                      ),
+                    ),
+                  )
+                else if (_isCameraInitialized && _cameraService.controller != null)
                   SizedBox(
                     width: double.infinity,
                     height: double.infinity,
