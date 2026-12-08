@@ -8,25 +8,27 @@ import Profile from './pages/Profile';
 import Login from './pages/Login'; 
 import './pages/Dashboard.css';
 
+const LoadingScreen = () => (
+  <div style={{
+    display: 'flex',
+    justifyContent: 'center',
+    alignItems: 'center',
+    height: '100vh',
+    backgroundColor: 'var(--bg-body, #e6e2dd)',
+    fontFamily: "'Tajawal', sans-serif"
+  }}>
+    <div style={{ textAlign: 'center' }}>
+      <i className="fas fa-spinner fa-spin" style={{ fontSize: '32px', color: 'var(--primary-orange, #ed6b1f)', marginBottom: '12px' }}></i>
+      <p style={{ fontSize: '16px', color: '#555' }}>جاري التحقق من الجلسة...</p>
+    </div>
+  </div>
+);
+
 const ProtectedRoute = ({ children }) => {
   const { user, isAdmin, loading } = useAuth();
 
   if (loading) {
-    return (
-      <div style={{
-        display: 'flex',
-        justifyContent: 'center',
-        alignItems: 'center',
-        height: '100vh',
-        backgroundColor: 'var(--bg-body, #e6e2dd)',
-        fontFamily: "'Tajawal', sans-serif"
-      }}>
-        <div style={{ textAlign: 'center' }}>
-          <i className="fas fa-spinner fa-spin" style={{ fontSize: '32px', color: 'var(--primary-orange, #ed6b1f)', marginBottom: '12px' }}></i>
-          <p style={{ fontSize: '16px', color: '#555' }}>جاري التحقق من الجلسة...</p>
-        </div>
-      </div>
-    );
+    return <LoadingScreen />;
   }
 
   if (!user || !isAdmin) {
@@ -38,7 +40,7 @@ const ProtectedRoute = ({ children }) => {
 
 const PublicRoute = ({ children }) => {
   const { user, isAdmin, loading } = useAuth();
-  if (loading) return null;
+  if (loading) return <LoadingScreen />;
   if (user && isAdmin) {
     return <Navigate to="/" replace />;
   }
@@ -78,6 +80,12 @@ function App() {
           } />
 
           <Route path="/details" element={
+            <ProtectedRoute>
+              <DashboardLayout> <Profile /> </DashboardLayout>
+            </ProtectedRoute>
+          } />
+
+          <Route path="/details/:id" element={
             <ProtectedRoute>
               <DashboardLayout> <Profile /> </DashboardLayout>
             </ProtectedRoute>
