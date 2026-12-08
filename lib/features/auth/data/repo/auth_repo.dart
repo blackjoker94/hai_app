@@ -5,6 +5,8 @@ import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:hai_app/core/network/errors/failure.dart';
 import 'package:hai_app/core/services/firebase_auth_service.dart';
 import 'package:hai_app/features/auth/data/model/user.dart';
+import 'package:hai_app/features/home/data/models/hero_progress.dart';
+import 'package:hive_flutter/hive_flutter.dart';
 import 'package:injectable/injectable.dart';
 
 @lazySingleton
@@ -61,6 +63,7 @@ class AuthRepo {
       }
 
       await _saveSession(user: user);
+      await _syncLeaderboard(user);
       return user;
     } catch (e) {
       if (e is Failure) rethrow;
@@ -103,11 +106,34 @@ class AuthRepo {
 
       await _firestore.collection('users').doc(uid).set(userData);
       await _saveSession(user: user);
+      await _syncLeaderboard(user);
 
       return user;
     } catch (e) {
       if (e is Failure) rethrow;
       throw ServerFailure(e.toString().replaceAll('Exception: ', ''));
+    }
+  }
+
+  Future<void> sendPasswordResetEmail(String email) async {
+    try {
+      await _authService.sendPasswordResetEmail(email);
+    } catch (e) {
+      if (e is Failure) rethrow;
+      throw ServerFailure(e.toString().replaceAll('Exception: ', ''));
+    }
+  }
+
+  Future<void> _syncLeaderboard(User user) async {
+    try {
+      await _firestore.collection('leaderboard').doc(user.userId).set({
+        'name': user.name,
+        'points': user.points,
+        'rank': HeroProgress.fromPoints(user.points).currentRank,
+        'updatedAt': FieldValue.serverTimestamp(),
+      }, SetOptions(merge: true));
+    } catch (_) {
+      // Best-effort sync
     }
   }
 
@@ -129,6 +155,11 @@ class AuthRepo {
   Future<void> logout() async {
     await _authService.signOut();
     await _storage.deleteAll();
+    if (Hive.isBoxOpen('cached')) {
+      final box = Hive.box('cached');
+      await box.delete('seen_report_statuses');
+      await box.delete('read_notification_ids');
+    }
   }
 
   // ── PRIVATE HELPER ─────────────────────────────────────────────────────────

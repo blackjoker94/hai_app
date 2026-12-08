@@ -94,6 +94,20 @@ class AuthCubit extends Cubit<AuthState> {
     }
   }
 
+  // ── PASSWORD RESET ────────────────────────────────────────────────────────
+
+  Future<void> sendPasswordResetEmail(String email) async {
+    emit(PasswordResetLoading());
+    try {
+      await _authRepo.sendPasswordResetEmail(email);
+      if (isClosed) return;
+      emit(PasswordResetSuccess());
+    } catch (error) {
+      if (isClosed) return;
+      emit(PasswordResetError(error is Failure ? error.message : error.toString()));
+    }
+  }
+
   // ── LOGOUT ────────────────────────────────────────────────────────────────
 
   Future<void> logout() async {

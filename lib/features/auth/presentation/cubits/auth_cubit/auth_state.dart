@@ -41,3 +41,11 @@ class ChangePasswordError extends AuthState {
 // ── LOGOUT ──────────────────────────────────────────────────────────────────
 class LogoutLoading extends AuthState {}
 class LogoutSuccess extends AuthState {}
+
+// ── PASSWORD RESET ──────────────────────────────────────────────────────────
+class PasswordResetLoading extends AuthState {}
+class PasswordResetSuccess extends AuthState {}
+class PasswordResetError extends AuthState {
+  final String error;
+  PasswordResetError(this.error);
+}

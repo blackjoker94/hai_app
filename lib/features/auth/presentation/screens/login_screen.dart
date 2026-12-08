@@ -51,6 +51,21 @@ class _LoginScreenState extends State<LoginScreen> {
                 SnackBar(content: Text(state.error)),
               );
             }
+
+            if (state is PasswordResetSuccess) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                const SnackBar(
+                  content: Text('تم إرسال رابط إعادة تعيين كلمة المرور إلى بريدك الإلكتروني'),
+                  backgroundColor: AppColors.success,
+                ),
+              );
+            }
+
+            if (state is PasswordResetError) {
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(content: Text(state.error)),
+              );
+            }
           },
           builder: (context, state) {
             final cubit = context.read<AuthCubit>();
@@ -151,7 +166,7 @@ class _LoginScreenState extends State<LoginScreen> {
                           ],
                         ),
                         GestureDetector(
-                          onTap: () {},
+                          onTap: () => _showForgotPasswordDialog(context, cubit),
                           child: AppText.x2(
                             'هل نسيت كلمه المرور',
                             color: AppColors.primary,
@@ -242,5 +257,45 @@ class _LoginScreenState extends State<LoginScreen> {
         ),
       ),
     );
+  }
+
+  void _showForgotPasswordDialog(BuildContext context, AuthCubit cubit) {
+    final resetController = TextEditingController(
+      text: emailController.text.trim(),
+    );
+    showDialog<void>(
+      context: context,
+      builder: (dialogCtx) => AlertDialog(
+        title: const Text('إعادة تعيين كلمة المرور'),
+        content: TextField(
+          controller: resetController,
+          keyboardType: TextInputType.emailAddress,
+          decoration: const InputDecoration(
+            hintText: 'أدخل بريدك الإلكتروني',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(dialogCtx),
+            child: const Text('إلغاء'),
+          ),
+          ElevatedButton(
+            onPressed: () {
+              final email = resetController.text.trim();
+              if (email.isEmpty || !email.contains('@')) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(content: Text('يرجى إدخال بريد إلكتروني صحيح')),
+                );
+                return;
+              }
+              Navigator.pop(dialogCtx);
+              cubit.sendPasswordResetEmail(email);
+            },
+            style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
+            child: const Text('إرسال', style: TextStyle(color: Colors.white)),
+          ),
+        ],
+      ),
+    ).then((_) => resetController.dispose());
   }
 }
