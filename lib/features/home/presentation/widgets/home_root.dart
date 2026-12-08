@@ -1,10 +1,15 @@
 import 'package:flutter/material.dart';
+import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_svg/flutter_svg.dart';
+import 'package:hai_app/core/di/injection.dart';
 import 'package:hai_app/core/helpers/route_names.dart';
+import 'package:hai_app/core/l10n/app_strings.dart';
 import 'package:hai_app/core/styling/app_colors.dart';
 import 'package:hai_app/core/styling/app_images.dart';
+import 'package:hai_app/features/home/presentation/cubit/home_cubit.dart';
 import 'package:hai_app/features/home/presentation/screens/home_screen.dart';
+import 'package:hai_app/features/profile/presentation/cubit/profile_cubit.dart';
 import 'package:hai_app/features/profile/presentation/screens/profile_screen.dart';
 
 class HomeRoot extends StatefulWidget {
@@ -19,27 +24,43 @@ class _HomeRootState extends State<HomeRoot> {
 
   final List<Widget> _pages = const [HomeScreen(), ProfileScreen()];
 
-  void _onTabSelected(int index) {
+  void _onTabSelected(BuildContext context, int index) {
     if (_currentIndex == index) return;
     setState(() => _currentIndex = index);
+    if (index == 0) {
+      context.read<HomeCubit>().loadHomeData(isRefresh: true);
+    } else if (index == 1) {
+      context.read<ProfileCubit>().loadUserData();
+    }
   }
 
-  void _onCenterPressed() {
-    Navigator.pushNamed(context, RouteNames.posts);
+  Future<void> _onCenterPressed(BuildContext context) async {
+    await Navigator.pushNamed(context, RouteNames.posts);
+    if (!context.mounted) return;
+    context.read<HomeCubit>().loadHomeData(isRefresh: true);
+    context.read<ProfileCubit>().loadUserData();
   }
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      body: IndexedStack(index: _currentIndex, children: _pages),
-      bottomNavigationBar: _CustomBottomNavBar(
-        currentIndex: _currentIndex,
-        onHomeTap: () => _onTabSelected(0),
-        onProfileTap: () => _onTabSelected(1),
-        onCenterTap: _onCenterPressed,
+    return MultiBlocProvider(
+      providers: [
+        BlocProvider(create: (_) => getIt<HomeCubit>()),
+        BlocProvider(create: (_) => getIt<ProfileCubit>()),
+      ],
+      child: Builder(
+        builder: (context) => Scaffold(
+          body: IndexedStack(index: _currentIndex, children: _pages),
+          bottomNavigationBar: _CustomBottomNavBar(
+            currentIndex: _currentIndex,
+            onHomeTap: () => _onTabSelected(context, 0),
+            onProfileTap: () => _onTabSelected(context, 1),
+            onCenterTap: () => _onCenterPressed(context),
+          ),
+          extendBody: true,
+          backgroundColor: Theme.of(context).scaffoldBackgroundColor,
+        ),
       ),
-      extendBody: true,
-      backgroundColor: AppColors.background,
     );
   }
 }
@@ -59,95 +80,93 @@ class _CustomBottomNavBar extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
+    final theme = Theme.of(context);
+    final onSurface = theme.colorScheme.onSurface;
+
     return SafeArea(
       top: false,
       child: Padding(
         // only horizontal padding, no extra bottom so bar goes lower
         padding: EdgeInsets.symmetric(horizontal: 16.w),
-        child: Directionality(
-          textDirection: TextDirection.rtl,
-          child: SizedBox(
-            height: 90.h,
-            child: Stack(
-              clipBehavior: Clip.none,
-              alignment: Alignment.bottomCenter,
-              children: [
-                // White rounded bar background
-                Container(
-                  height: 68.h,
-                  decoration: BoxDecoration(
-                    color: AppColors.card,
-                    borderRadius: BorderRadius.circular(24.r),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.06),
-                        blurRadius: 12,
-                        offset: const Offset(0, -2),
-                      ),
-                    ],
-                  ),
-                  padding: EdgeInsets.symmetric(horizontal: 18.w),
-                  child: Row(
-                    mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                    children: [
-                      // Home (right side in RTL)
-                      InkWell(
-                        onTap: onHomeTap,
-                        borderRadius: BorderRadius.circular(18.r),
-                        child: _SideNavItem(
-                          icon: SvgPicture.asset(
-                            AppImages.home,
-                            width: 20.w,
-                            height: 20.h,
-                            colorFilter: ColorFilter.mode(
-                              currentIndex == 0
-                                  ? AppColors.primary
-                                  : Colors.black,
-                              BlendMode.srcIn,
-                            ),
-                          ),
-                          label: 'الرئيسية',
-                          isSelected: currentIndex == 0,
-                        ),
-                      ),
-                      SizedBox(width: 80.w), // space for center pill
-                      // Profile (left side)
-                      InkWell(
-                        onTap: onProfileTap,
-                        borderRadius: BorderRadius.circular(18.r),
-                        child: _SideNavItem(
-                          icon: SvgPicture.asset(
-                            AppImages.profile,
-                            width: 20.w,
-                            height: 20.h,
-                            colorFilter: ColorFilter.mode(
-                              currentIndex == 1
-                                  ? AppColors.primary
-                                  : Colors.black,
-                              BlendMode.srcIn,
-                            ),
-                          ),
-                          label: 'البروفايل',
-                          isSelected: currentIndex == 1,
-                        ),
-                      ),
-                    ],
-                  ),
-                ),
-
-                // Center orange pill button
-                Positioned(
-                  top: 10.h, // adjust this to move it up/down
-                  child: GestureDetector(
-                    onTap: onCenterTap,
-                    child: _CenterNavButton(
-                      primary: AppColors.primary,
-                      isActive: true,
+        child: SizedBox(
+          height: 90.h,
+          child: Stack(
+            clipBehavior: Clip.none,
+            alignment: Alignment.bottomCenter,
+            children: [
+              // Rounded bar background
+              Container(
+                height: 68.h,
+                decoration: BoxDecoration(
+                  color: theme.cardColor,
+                  borderRadius: BorderRadius.circular(24.r),
+                  boxShadow: [
+                    BoxShadow(
+                      color: Colors.black.withValues(alpha: 0.06),
+                      blurRadius: 12,
+                      offset: const Offset(0, -2),
                     ),
+                  ],
+                ),
+                padding: EdgeInsets.symmetric(horizontal: 18.w),
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    // Home
+                    InkWell(
+                      onTap: onHomeTap,
+                      borderRadius: BorderRadius.circular(18.r),
+                      child: _SideNavItem(
+                        icon: SvgPicture.asset(
+                          AppImages.home,
+                          width: 20.w,
+                          height: 20.h,
+                          colorFilter: ColorFilter.mode(
+                            currentIndex == 0 ? AppColors.primary : onSurface,
+                            BlendMode.srcIn,
+                          ),
+                        ),
+                        label: s.home,
+                        isSelected: currentIndex == 0,
+                      ),
+                    ),
+                    SizedBox(width: 80.w), // space for center pill
+                    // Profile
+                    InkWell(
+                      onTap: onProfileTap,
+                      borderRadius: BorderRadius.circular(18.r),
+                      child: _SideNavItem(
+                        icon: SvgPicture.asset(
+                          AppImages.profile,
+                          width: 20.w,
+                          height: 20.h,
+                          colorFilter: ColorFilter.mode(
+                            currentIndex == 1 ? AppColors.primary : onSurface,
+                            BlendMode.srcIn,
+                          ),
+                        ),
+                        label: s.profile,
+                        isSelected: currentIndex == 1,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+
+              // Center orange pill button
+              Positioned(
+                top: 10.h, // adjust this to move it up/down
+                child: GestureDetector(
+                  onTap: onCenterTap,
+                  child: _CenterNavButton(
+                    primary: AppColors.primary,
+                    isActive: true,
+                    label: s.report,
                   ),
                 ),
-              ],
-            ),
+              ),
+            ],
           ),
         ),
       ),
@@ -168,13 +187,15 @@ class _SideNavItem extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final Color color = isSelected ? AppColors.primary : Colors.black;
+    final theme = Theme.of(context);
+    final Color color =
+        isSelected ? AppColors.primary : theme.colorScheme.onSurface;
 
     return Container(
       width: 100.w,
       height: 56.h,
       decoration: BoxDecoration(
-        color: AppColors.card,
+        color: theme.cardColor,
         borderRadius: BorderRadius.circular(20.r),
       ),
       child: Column(
@@ -210,8 +231,13 @@ class _SideNavItem extends StatelessWidget {
 class _CenterNavButton extends StatelessWidget {
   final Color primary;
   final bool isActive;
+  final String label;
 
-  const _CenterNavButton({required this.primary, required this.isActive});
+  const _CenterNavButton({
+    required this.primary,
+    required this.isActive,
+    required this.label,
+  });
 
   @override
   Widget build(BuildContext context) {
@@ -240,9 +266,9 @@ class _CenterNavButton extends StatelessWidget {
         children: [
           const Icon(Icons.camera_alt, color: Colors.white),
           SizedBox(height: 4.h),
-          const Text(
-            'بلّغ',
-            style: TextStyle(
+          Text(
+            label,
+            style: const TextStyle(
               color: Colors.white,
               fontSize: 13,
               fontWeight: FontWeight.w600,

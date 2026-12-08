@@ -72,29 +72,41 @@ class HomeCubit extends Cubit<HomeState> {
 
       if (isClosed) return;
 
-      final newsData = [
-        const CityNews(
-          id: '1',
-          title: 'تم التحقق من بلاغ (بلاعه مفتوحه)',
-          description:
-              'تم البلاغ علي (بلاعه مفتوحه) من قبل البطل (اسامه) و تم....',
-          imageUrl: AppImages.cityImage,
-        ),
-        const CityNews(
-          id: '2',
-          title: 'حملة تشجير في الحي الثامن',
-          description:
-              'قام ابطال الحي بمساعدة عمال النظافة في تجميل المنطقة...',
-          imageUrl: AppImages.cityImage,
-        ),
-        const CityNews(
-          id: '3',
-          title: 'تم التحقق من بلاغ (بلاعه مفتوحه)',
-          description:
-              'تم البلاغ علي (بلاعه مفتوحه) من قبل البطل (اسامه) و تم....',
-          imageUrl: AppImages.cityImage,
-        ),
-      ];
+      List<CityNews> newsData = [];
+      try {
+        final newsSnapshot = await _firestore.collection('news').get();
+        if (isClosed) return;
+        if (newsSnapshot.docs.isNotEmpty) {
+          newsData =
+              newsSnapshot.docs.map(CityNews.fromFirestore).toList();
+        }
+      } catch (_) {}
+
+      if (newsData.isEmpty) {
+        newsData = [
+          const CityNews(
+            id: '1',
+            title: 'تم التحقق من بلاغ (بلاعه مفتوحه)',
+            description:
+                'تم البلاغ علي (بلاعه مفتوحه) من قبل البطل (اسامه) و تم....',
+            imageUrl: AppImages.cityImage,
+          ),
+          const CityNews(
+            id: '2',
+            title: 'حملة تشجير في الحي الثامن',
+            description:
+                'قام ابطال الحي بمساعدة عمال النظافة في تجميل المنطقة...',
+            imageUrl: AppImages.cityImage,
+          ),
+          const CityNews(
+            id: '3',
+            title: 'تم التحقق من بلاغ (بلاعه مفتوحه)',
+            description:
+                'تم البلاغ علي (بلاعه مفتوحه) من قبل البطل (اسامه) و تم....',
+            imageUrl: AppImages.cityImage,
+          ),
+        ];
+      }
 
       emit(state.copyWith(
         status: HomeStatus.success,

@@ -5,6 +5,8 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_svg/flutter_svg.dart';
 import 'package:hai_app/core/di/injection.dart';
+import 'package:hai_app/core/helpers/route_names.dart';
+import 'package:hai_app/core/l10n/app_strings.dart';
 import 'package:hai_app/core/styling/app_colors.dart';
 import 'package:hai_app/core/styling/app_images.dart';
 import 'package:hai_app/core/styling/app_padding.dart';
@@ -32,11 +34,15 @@ class _MyReportsView extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
+    final theme = Theme.of(context);
+    final onSurface = theme.colorScheme.onSurface;
+
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: theme.scaffoldBackgroundColor,
       appBar: AppBar(
         toolbarHeight: 90,
-        backgroundColor: AppColors.card,
+        backgroundColor: theme.cardColor,
         elevation: 0,
         centerTitle: true,
         leading: GestureDetector(
@@ -45,14 +51,14 @@ class _MyReportsView extends StatelessWidget {
             padding: EdgeInsets.all(12.w),
             child: SvgPicture.asset(
               AppImages.rightArrow,
-              colorFilter: const ColorFilter.mode(
-                AppColors.h1,
+              colorFilter: ColorFilter.mode(
+                onSurface,
                 BlendMode.srcIn,
               ),
             ),
           ),
         ),
-        title: AppText.h1('بلاغاتك', fullWidth: false),
+        title: AppText.h1(s.myReports, fullWidth: false),
       ),
       body: BlocBuilder<ReportsCubit, ReportsState>(
         builder: (context, state) {
@@ -67,14 +73,21 @@ class _MyReportsView extends StatelessWidget {
               child: Column(
                 mainAxisSize: MainAxisSize.min,
                 children: [
-                  AppText.h2('حدث خطأ أثناء التحميل', color: AppColors.h1),
+                  AppText.h2(
+                    s.isEnglish
+                        ? 'Failed to load reports'
+                        : 'حدث خطأ أثناء التحميل',
+                  ),
                   SizedBox(height: 16.h),
                   ElevatedButton(
                     onPressed: () => context.read<ReportsCubit>().loadReports(),
                     style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.primary),
-                    child: const Text('إعادة المحاولة',
-                        style: TextStyle(color: Colors.white)),
+                      backgroundColor: AppColors.primary,
+                    ),
+                    child: Text(
+                      s.retry,
+                      style: const TextStyle(color: Colors.white),
+                    ),
                   ),
                 ],
               ),
@@ -97,16 +110,17 @@ class _MyReportsView extends StatelessWidget {
   // ── Filter tabs ─────────────────────────────────────────────────────────────
 
   Widget _buildFilterTabs(BuildContext context, int selectedIndex) {
+    final s = AppStrings.of(context);
     return Padding(
       padding: AppPadding.horizontalPadding(16),
       child: Row(
         mainAxisAlignment: MainAxisAlignment.center,
         children: [
-          _filterButton(context, 'الكل', 0, selectedIndex),
+          _filterButton(context, s.all, 0, selectedIndex),
           SizedBox(width: 12.w),
-          _filterButton(context, 'الحالي', 1, selectedIndex),
+          _filterButton(context, s.ongoing, 1, selectedIndex),
           SizedBox(width: 12.w),
-          _filterButton(context, 'مكتمل', 2, selectedIndex),
+          _filterButton(context, s.completed, 2, selectedIndex),
         ],
       ),
     );
@@ -115,12 +129,13 @@ class _MyReportsView extends StatelessWidget {
   Widget _filterButton(
       BuildContext context, String label, int index, int selected) {
     final bool isSelected = selected == index;
+    final theme = Theme.of(context);
     return GestureDetector(
       onTap: () => context.read<ReportsCubit>().setFilter(index),
       child: Container(
         padding: EdgeInsets.symmetric(horizontal: 24.w, vertical: 10.h),
         decoration: BoxDecoration(
-          color: isSelected ? AppColors.primary : AppColors.card,
+          color: isSelected ? AppColors.primary : theme.cardColor,
           borderRadius: BorderRadius.circular(12.r),
           boxShadow: [
             BoxShadow(
@@ -133,7 +148,9 @@ class _MyReportsView extends StatelessWidget {
         child: Text(
           label,
           style: AppTextStyles.x2().copyWith(
-            color: isSelected ? Colors.white : AppColors.x3,
+            color: isSelected
+                ? Colors.white
+                : theme.colorScheme.onSurface.withValues(alpha: 0.72),
             fontWeight: isSelected ? FontWeight.bold : FontWeight.normal,
           ),
         ),
@@ -145,6 +162,7 @@ class _MyReportsView extends StatelessWidget {
 
   Widget _buildReportsList(BuildContext context, ReportsState state) {
     final reports = state.filteredReports;
+    final s = AppStrings.of(context);
 
     if (reports.isEmpty) {
       return RefreshIndicator(
@@ -156,7 +174,9 @@ class _MyReportsView extends StatelessWidget {
             child: SizedBox(
               height: constraints.maxHeight,
               child: Center(
-                child: AppText.h2('لا توجد بلاغات', color: AppColors.x3),
+                child: AppText.h2(
+                  s.isEnglish ? 'No reports found' : 'لا توجد بلاغات',
+                ),
               ),
             ),
           ),
@@ -170,87 +190,107 @@ class _MyReportsView extends StatelessWidget {
       child: ListView.builder(
         padding: AppPadding.allPadding(16),
         itemCount: reports.length,
-        itemBuilder: (_, index) => _buildReportCard(reports[index]),
+        itemBuilder: (_, index) => _buildReportCard(context, reports[index]),
       ),
     );
   }
 
   // ── Single card ───────────────────────────────────────────────────────────────
 
-  Widget _buildReportCard(Report report) {
+  Widget _buildReportCard(BuildContext context, Report report) {
     final bool isCompleted = report.isCompleted;
+    final theme = Theme.of(context);
+    final onSurface = theme.colorScheme.onSurface;
+    final s = AppStrings.of(context);
 
     // Color & progress value based on status
     final Color statusColor = isCompleted ? AppColors.success : Colors.orange;
     final double progressValue = isCompleted ? 1.0 : 0.5;
 
-    // Dummy description until backend provides it
-    const String dummyDescription =
-        'تم ارسال مشكلتك للجهه المختصه الان و سيتم معالجتها و التحرك فورا';
+    final String descriptionText = report.description.isNotEmpty
+        ? report.description
+        : (s.isEnglish
+            ? 'Your report has been forwarded to the relevant team and will be handled promptly.'
+            : 'تم ارسال مشكلتك للجهه المختصه الان و سيتم معالجتها و التحرك فورا');
 
-    return Container(
-      margin: EdgeInsets.only(bottom: 16.h),
-      padding: EdgeInsets.all(12.w),
-      decoration: BoxDecoration(
-        color: AppColors.card,
-        borderRadius: BorderRadius.circular(16.r),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
-            blurRadius: 8,
-            offset: const Offset(0, 2),
-          ),
-        ],
+    return GestureDetector(
+      onTap: () => Navigator.pushNamed(
+        context,
+        RouteNames.reportDetails,
+        arguments: report,
       ),
-      child: Column(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          // ── Date ──
-          Text(report.formattedDate,
-              style: AppTextStyles.x3(color: AppColors.x3)),
-          SizedBox(height: 8.h),
+      child: Container(
+        margin: EdgeInsets.only(bottom: 16.h),
+        padding: EdgeInsets.all(12.w),
+        decoration: BoxDecoration(
+          color: theme.cardColor,
+          borderRadius: BorderRadius.circular(16.r),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.05),
+              blurRadius: 8,
+              offset: const Offset(0, 2),
+            ),
+          ],
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            // ── Date ──
+            Text(
+              report.formattedDate,
+              style: AppTextStyles.x3(color: onSurface.withValues(alpha: 0.65)),
+            ),
+            SizedBox(height: 8.h),
 
-          // ── Title ──
-          AppText.h2(report.displayTitle, color: AppColors.h2),
-          SizedBox(height: 4.h),
+            // ── Title ──
+            AppText.h2(report.displayTitle, color: onSurface),
+            SizedBox(height: 4.h),
 
-          // ── Ticket number ──
-          AppText.x3(report.ticketNumber,
-              color: AppColors.primary, fullWidth: false),
-          SizedBox(height: 12.h),
+            // ── Ticket number ──
+            AppText.x3(
+              report.ticketNumber,
+              color: AppColors.primary,
+              fullWidth: false,
+            ),
+            SizedBox(height: 12.h),
 
-          // ── Image + Description ──
-          Row(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              ClipRRect(
-                borderRadius: BorderRadius.circular(8.r),
-                child: Image.network(
-                  report.imageUrl,
-                  width: 120.w,
-                  height: 60.h,
-                  fit: BoxFit.cover,
-                  errorBuilder: (_, __, ___) => Container(
+            // ── Image + Description ──
+            Row(
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(8.r),
+                  child: Image.network(
+                    report.imageUrl,
                     width: 120.w,
                     height: 60.h,
-                    color: Colors.grey[200],
-                    child: Icon(Icons.image_not_supported,
-                        color: Colors.grey, size: 28.r),
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => Container(
+                      width: 120.w,
+                      height: 60.h,
+                      color: theme.dividerColor.withValues(alpha: 0.2),
+                      child: Icon(
+                        Icons.image_not_supported,
+                        color: onSurface.withValues(alpha: 0.5),
+                        size: 28.r,
+                      ),
+                    ),
                   ),
                 ),
-              ),
-              SizedBox(width: 12.w),
-              Expanded(
-                child: Text(
-                  dummyDescription,
-                  style: AppTextStyles.x3(color: AppColors.x1)
-                      .copyWith(height: 1.4),
-                  maxLines: 3,
-                  overflow: TextOverflow.ellipsis,
+                SizedBox(width: 12.w),
+                Expanded(
+                  child: Text(
+                    descriptionText,
+                    style: AppTextStyles.x3(
+                      color: onSurface.withValues(alpha: 0.8),
+                    ).copyWith(height: 1.4),
+                    maxLines: 3,
+                    overflow: TextOverflow.ellipsis,
+                  ),
                 ),
-              ),
-            ],
-          ),
+              ],
+            ),
 
           SizedBox(height: 16.h),
 
@@ -282,6 +322,7 @@ class _MyReportsView extends StatelessWidget {
           ),
         ],
       ),
+    ),
     );
   }
 }

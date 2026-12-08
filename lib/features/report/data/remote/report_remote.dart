@@ -33,19 +33,4 @@ class PostsRemoteDataSource {
       throw ServerFailure('فشل تحميل البلاغات: ${e.toString()}');
     }
   }
-
-  Future<List<Report>> fetchAllPosts() async {
-    try {
-      final querySnapshot = await _firestore.collection('posts').get();
-
-      final reports = querySnapshot.docs.map((doc) => Report.fromFirestore(doc)).toList();
-
-      // Sort newest first
-      reports.sort((a, b) => b.createdAt.compareTo(a.createdAt));
-
-      return reports;
-    } catch (e) {
-      throw ServerFailure('فشل تحميل البلاغات: ${e.toString()}');
-    }
-  }
 }

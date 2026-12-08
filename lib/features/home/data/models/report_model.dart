@@ -7,6 +7,14 @@ class Report extends Equatable {
   final String imageUrl;
   final String status;
   final String createdAt;
+  final String district;
+  final String description;
+  final String severity;
+  final String department;
+  final String afterImageUrl;
+  final double? lat;
+  final double? lng;
+  final int upvotes;
 
   const Report({
     required this.id,
@@ -14,6 +22,14 @@ class Report extends Equatable {
     required this.imageUrl,
     required this.status,
     required this.createdAt,
+    this.district = '',
+    this.description = '',
+    this.severity = 'medium',
+    this.department = '',
+    this.afterImageUrl = '',
+    this.lat,
+    this.lng,
+    this.upvotes = 1,
   });
 
   String get displayTitle {
@@ -61,25 +77,60 @@ class Report extends Equatable {
       createdDateStr = DateTime.now().toIso8601String();
     }
 
+    final location = data['location'] as Map<String, dynamic>?;
+
     return Report(
       id: doc.id,
       rawTitle: data['title'] as String? ?? '',
       imageUrl: data['imageUrl'] as String? ?? '',
       status: data['status'] as String? ?? 'قيد المراجعه',
       createdAt: createdDateStr,
+      district: data['district'] as String? ?? '',
+      description: data['description'] as String? ?? '',
+      severity: data['severity'] as String? ?? 'medium',
+      department: data['department'] as String? ?? '',
+      afterImageUrl: data['afterImageUrl'] as String? ?? '',
+      lat: (location?['lat'] as num?)?.toDouble(),
+      lng: (location?['long'] as num?)?.toDouble() ??
+          (location?['lng'] as num?)?.toDouble(),
+      upvotes: (data['upvotes'] as num?)?.toInt() ?? 1,
     );
   }
 
   factory Report.fromJson(Map<String, dynamic> json) {
+    final location = json['location'] as Map<String, dynamic>?;
     return Report(
       id: (json['_id'] ?? json['id']) as String? ?? '',
       rawTitle: json['title'] as String? ?? '',
       imageUrl: json['imageUrl'] as String? ?? '',
       status: json['status'] as String? ?? 'قيد المراجعه',
       createdAt: json['createdAt'] as String? ?? '',
+      district: json['district'] as String? ?? '',
+      description: json['description'] as String? ?? '',
+      severity: json['severity'] as String? ?? 'medium',
+      department: json['department'] as String? ?? '',
+      afterImageUrl: json['afterImageUrl'] as String? ?? '',
+      lat: (location?['lat'] as num?)?.toDouble(),
+      lng: (location?['long'] as num?)?.toDouble() ??
+          (location?['lng'] as num?)?.toDouble(),
+      upvotes: (json['upvotes'] as num?)?.toInt() ?? 1,
     );
   }
 
   @override
-  List<Object?> get props => [id, rawTitle, imageUrl, status, createdAt];
+  List<Object?> get props => [
+        id,
+        rawTitle,
+        imageUrl,
+        status,
+        createdAt,
+        district,
+        description,
+        severity,
+        department,
+        afterImageUrl,
+        lat,
+        lng,
+        upvotes,
+      ];
 }

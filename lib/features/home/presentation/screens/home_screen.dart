@@ -5,8 +5,8 @@ import 'package:flutter/material.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_svg/flutter_svg.dart';
-import 'package:hai_app/core/di/injection.dart';
 import 'package:hai_app/core/helpers/route_names.dart';
+import 'package:hai_app/core/l10n/app_strings.dart';
 import 'package:hai_app/core/styling/app_colors.dart';
 import 'package:hai_app/core/styling/app_images.dart';
 import 'package:hai_app/core/styling/app_padding.dart';
@@ -22,71 +22,74 @@ class HomeScreen extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return BlocProvider(
-      create: (context) => getIt<HomeCubit>(),
-      child: Scaffold(
-        body: BlocBuilder<HomeCubit, HomeState>(
-          builder: (context, state) {
-            if (state.status == HomeStatus.loading) {
-              return const Center(
-                child: CircularProgressIndicator(color: AppColors.primary),
-              );
-            }
-            if (state.status == HomeStatus.failure) {
-              return Center(
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Text('حدث خطأ ما', style: AppTextStyles.h2()),
-                    SizedBox(height: 16.h),
-                    ElevatedButton(
-                      onPressed: () =>
-                          context.read<HomeCubit>().loadHomeData(),
-                      style: ElevatedButton.styleFrom(
-                        backgroundColor: AppColors.primary,
-                      ),
-                      child: const Text(
-                        'إعادة المحاولة',
-                        style: TextStyle(color: Colors.white),
-                      ),
+    final s = AppStrings.of(context);
+    final onSurface = Theme.of(context).colorScheme.onSurface;
+
+    return Scaffold(
+      body: BlocBuilder<HomeCubit, HomeState>(
+        builder: (context, state) {
+          if (state.status == HomeStatus.loading) {
+            return const Center(
+              child: CircularProgressIndicator(color: AppColors.primary),
+            );
+          }
+          if (state.status == HomeStatus.failure) {
+            return Center(
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    s.isEnglish ? 'Something went wrong' : 'حدث خطأ ما',
+                    style: AppTextStyles.h2(color: onSurface),
+                  ),
+                  SizedBox(height: 16.h),
+                  ElevatedButton(
+                    onPressed: () => context.read<HomeCubit>().loadHomeData(),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppColors.primary,
                     ),
-                  ],
-                ),
-              );
-            }
-            if (state.status == HomeStatus.success && state.hero != null) {
-              return RefreshIndicator(
-                color: AppColors.primary,
-                onRefresh: () =>
-                    context.read<HomeCubit>().loadHomeData(isRefresh: true),
-                child: ListView(
-                  padding: EdgeInsets.only(bottom: 110.h),
-                  children: [
-                    _buildHeaderSection(context, state),
-                    _buildHeroProgressSection(state.hero!),
-                    _buildReportsSection(context, state),
-                    _buildCityNewsSection(state.news),
-                  ],
-                ),
-              );
-            }
-            return const SizedBox.shrink();
-          },
-        ),
+                    child: Text(
+                      s.retry,
+                      style: const TextStyle(color: Colors.white),
+                    ),
+                  ),
+                ],
+              ),
+            );
+          }
+          if (state.status == HomeStatus.success && state.hero != null) {
+            return RefreshIndicator(
+              color: AppColors.primary,
+              onRefresh: () =>
+                  context.read<HomeCubit>().loadHomeData(isRefresh: true),
+              child: ListView(
+                padding: EdgeInsets.only(bottom: 110.h),
+                children: [
+                  _buildHeaderSection(context, state),
+                  _buildHeroProgressSection(context, state.hero!),
+                  _buildReportsSection(context, state),
+                  _buildCityNewsSection(context, state.news),
+                ],
+              ),
+            );
+          }
+          return const SizedBox.shrink();
+        },
       ),
     );
   }
 
   Widget _buildHeaderSection(BuildContext context, HomeState state) {
+    final s = AppStrings.of(context);
+    final theme = Theme.of(context);
+
     return Padding(
       padding: const EdgeInsets.all(16),
       child: Row(
         children: [
-          GestureDetector(
-            child: const CircleAvatar(
-              radius: 30,
-              backgroundImage: AssetImage(AppImages.profilePic),
-            ),
+          const CircleAvatar(
+            radius: 30,
+            backgroundImage: AssetImage(AppImages.profilePic),
           ),
           SizedBox(width: 12.w),
           Expanded(
@@ -94,8 +97,7 @@ class HomeScreen extends StatelessWidget {
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
                 AppText.h2(
-                  "مرحبا, ${state.userName}",
-                  color: AppColors.h1,
+                  '${s.welcome} ${state.userName}',
                   fullWidth: false,
                 ),
                 AppText.x2(
@@ -114,19 +116,28 @@ class HomeScreen extends StatelessWidget {
               width: 36.w,
               height: 36.h,
               decoration: BoxDecoration(
-                color: AppColors.white,
+                color: theme.cardColor,
                 border: Border.all(
-                    color: Colors.black.withValues(alpha: 0.05), width: 2),
+                  color: theme.dividerColor.withValues(alpha: 0.2),
+                  width: 2,
+                ),
                 borderRadius: BorderRadius.circular(12),
                 boxShadow: [
                   BoxShadow(
-                      color: Colors.black.withValues(alpha: 0.05),
-                      blurRadius: 6,
-                      offset: const Offset(0, 2)),
+                    color: Colors.black.withValues(alpha: 0.05),
+                    blurRadius: 6,
+                    offset: const Offset(0, 2),
+                  ),
                 ],
               ),
-              child:
-                  SvgPicture.asset(AppImages.notifications, fit: BoxFit.scaleDown),
+              child: SvgPicture.asset(
+                AppImages.notifications,
+                fit: BoxFit.scaleDown,
+                colorFilter: ColorFilter.mode(
+                  theme.colorScheme.onSurface,
+                  BlendMode.srcIn,
+                ),
+              ),
             ),
           ),
         ],
@@ -134,14 +145,18 @@ class HomeScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildHeroProgressSection(HeroProgress hero) {
+  Widget _buildHeroProgressSection(BuildContext context, HeroProgress hero) {
+    final s = AppStrings.of(context);
+    final theme = Theme.of(context);
+    final onSurface = theme.colorScheme.onSurface;
+
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
       child: Container(
         decoration: BoxDecoration(
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
-            color: AppColors.background.withValues(alpha: 0.05),
+            color: theme.dividerColor.withValues(alpha: 0.15),
             width: 2,
           ),
           boxShadow: [
@@ -156,7 +171,7 @@ class HomeScreen extends StatelessWidget {
             end: Alignment.bottomRight,
             colors: [
               AppColors.primary.withValues(alpha: 0.4),
-              AppColors.card,
+              theme.cardColor,
             ],
             stops: const [0, 0.5],
           ),
@@ -178,24 +193,25 @@ class HomeScreen extends StatelessWidget {
                         text: TextSpan(
                           children: [
                             TextSpan(
-                              text: "لديك ",
-                              style: AppTextStyles.h1(color: Colors.black),
+                              text: s.isEnglish ? 'You have ' : 'لديك ',
+                              style: AppTextStyles.h1(color: onSurface),
                             ),
                             TextSpan(
-                              text: "${hero.points}",
-                              style:
-                                  AppTextStyles.h1(color: AppColors.primary),
+                              text: '${hero.points}',
+                              style: AppTextStyles.h1(color: AppColors.primary),
                             ),
                             TextSpan(
-                              text: " نقطة",
-                              style: AppTextStyles.h1(color: Colors.black),
+                              text: s.isEnglish ? ' pts' : ' نقطة',
+                              style: AppTextStyles.h1(color: onSurface),
                             ),
                           ],
                         ),
                       ),
                       SizedBox(height: 8.h),
                       AppText.x1(
-                        "الحالة الحالية: ${hero.currentRank}",
+                        s.isEnglish
+                            ? 'Rank: ${hero.currentRank}'
+                            : 'الحالة الحالية: ${hero.currentRank}',
                         color: AppColors.primary,
                         fullWidth: false,
                       ),
@@ -215,15 +231,25 @@ class HomeScreen extends StatelessWidget {
                         Flexible(
                           child: AppText.x1(
                             hero.pointsToNextRank == 0
-                                ? "وصلت لأعلى رتبة: ${hero.currentRank}"
-                                : "أنت على بعد ${hero.pointsToNextRank} \nنقطة لتصبح ${hero.nextRank}",
+                                ? (s.isEnglish
+                                    ? 'Top rank reached: ${hero.currentRank}'
+                                    : 'وصلت لأعلى رتبة: ${hero.currentRank}')
+                                : (s.isEnglish
+                                    ? '${hero.pointsToNextRank} pts left\nto reach ${hero.nextRank}'
+                                    : 'أنت على بعد ${hero.pointsToNextRank} \nنقطة لتصبح ${hero.nextRank}'),
                             color: AppColors.primary,
                             fullWidth: false,
                             textAlign: TextAlign.end,
                           ),
                         ),
                         SizedBox(width: 4.w),
-                        Image.asset(AppImages.crown),
+                        GestureDetector(
+                          onTap: () => Navigator.pushNamed(
+                            context,
+                            RouteNames.leaderboard,
+                          ),
+                          child: Image.asset(AppImages.crown),
+                        ),
                       ],
                     ),
                   ),
@@ -231,14 +257,18 @@ class HomeScreen extends StatelessWidget {
               ],
             ),
             SizedBox(height: 5.h),
-            _buildHeroProgressStepper(hero.activeStepIndex),
+            _buildHeroProgressStepper(context, hero.activeStepIndex),
           ],
         ),
       ),
     );
   }
 
-  Widget _buildHeroProgressStepper(int activeStep) {
+  Widget _buildHeroProgressStepper(BuildContext context, int activeStep) {
+    final s = AppStrings.of(context);
+    final inactiveColor =
+        Theme.of(context).colorScheme.onSurface.withValues(alpha: 0.45);
+
     return EasyStepper(
       activeStep: activeStep,
       showLoadingAnimation: false,
@@ -254,8 +284,8 @@ class HomeScreen extends StatelessWidget {
             isCurrent: activeStep == 0,
           ),
           customTitle: AppText.x2(
-            'مبتدئ',
-            color: activeStep >= 0 ? AppColors.primary : AppColors.x3,
+            s.isEnglish ? 'Beginner' : 'مبتدئ',
+            color: activeStep >= 0 ? AppColors.primary : inactiveColor,
             fullWidth: false,
           ),
         ),
@@ -266,7 +296,7 @@ class HomeScreen extends StatelessWidget {
               width: 30.w,
               height: 30.h,
               colorFilter: ColorFilter.mode(
-                activeStep >= 1 ? AppColors.primary : AppColors.x3,
+                activeStep >= 1 ? AppColors.primary : inactiveColor,
                 BlendMode.srcIn,
               ),
             ),
@@ -274,8 +304,8 @@ class HomeScreen extends StatelessWidget {
             isCurrent: activeStep == 1,
           ),
           customTitle: AppText.x2(
-            'مساعد',
-            color: activeStep >= 1 ? AppColors.primary : AppColors.x3,
+            s.isEnglish ? 'Helper' : 'مساعد',
+            color: activeStep >= 1 ? AppColors.primary : inactiveColor,
             fullWidth: false,
           ),
         ),
@@ -290,8 +320,8 @@ class HomeScreen extends StatelessWidget {
             isCurrent: activeStep == 2,
           ),
           customTitle: AppText.x2(
-            'بطل',
-            color: activeStep >= 2 ? AppColors.primary : AppColors.x3,
+            s.isEnglish ? 'Hero' : 'بطل',
+            color: activeStep >= 2 ? AppColors.primary : inactiveColor,
             fullWidth: false,
           ),
         ),
@@ -306,8 +336,8 @@ class HomeScreen extends StatelessWidget {
             isCurrent: activeStep == 3,
           ),
           customTitle: AppText.x2(
-            'الكبير',
-            color: activeStep >= 3 ? AppColors.primary : AppColors.x3,
+            s.isEnglish ? 'Legend' : 'الكبير',
+            color: activeStep >= 3 ? AppColors.primary : inactiveColor,
             fullWidth: false,
           ),
         ),
@@ -354,6 +384,10 @@ class HomeScreen extends StatelessWidget {
 
 
   Widget _buildReportsSection(BuildContext context, HomeState state) {
+    final s = AppStrings.of(context);
+    final theme = Theme.of(context);
+    final onSurface = theme.colorScheme.onSurface;
+
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
       child: Column(
@@ -367,10 +401,14 @@ class HomeScreen extends StatelessWidget {
               width: double.infinity,
               child: Row(
                 children: [
-                  AppText.h2('بلاغاتك:', color: AppColors.h1, fullWidth: false),
+                  AppText.h2(s.yourReports, fullWidth: false),
                   const Spacer(),
-                  SvgPicture.asset(AppImages.leftArrow,
-                      width: 24.w, height: 24.h),
+                  SvgPicture.asset(
+                    AppImages.leftArrow,
+                    width: 24.w,
+                    height: 24.h,
+                    colorFilter: ColorFilter.mode(onSurface, BlendMode.srcIn),
+                  ),
                 ],
               ),
             ),
@@ -382,59 +420,79 @@ class HomeScreen extends StatelessWidget {
               width: double.infinity,
               padding: EdgeInsets.all(16.w),
               decoration: BoxDecoration(
-                color: AppColors.card,
+                color: theme.cardColor,
                 borderRadius: BorderRadius.circular(12),
                 border: Border.all(
-                    color: Colors.red.withValues(alpha: 0.2), width: 1),
+                  color: Colors.red.withValues(alpha: 0.2),
+                  width: 1,
+                ),
               ),
               child: Column(
                 children: [
-                  Icon(Icons.wifi_off_rounded,
-                      color: Colors.red.withValues(alpha: 0.6), size: 32.r),
+                  Icon(
+                    Icons.wifi_off_rounded,
+                    color: Colors.red.withValues(alpha: 0.6),
+                    size: 32.r,
+                  ),
                   SizedBox(height: 8.h),
-                  AppText.x2('تعذّر تحميل البلاغات',
-                      color: AppColors.x3, fullWidth: false),
+                  AppText.x2(
+                    s.isEnglish
+                        ? 'Failed to load reports'
+                        : 'تعذّر تحميل البلاغات',
+                    fullWidth: false,
+                  ),
                   SizedBox(height: 8.h),
                   GestureDetector(
                     onTap: () =>
                         context.read<HomeCubit>().loadHomeData(isRefresh: true),
                     child: Container(
                       padding: EdgeInsets.symmetric(
-                          horizontal: 20.w, vertical: 8.h),
+                        horizontal: 20.w,
+                        vertical: 8.h,
+                      ),
                       decoration: BoxDecoration(
                         color: AppColors.primary,
                         borderRadius: BorderRadius.circular(8),
                       ),
-                      child: AppText.x2('إعادة المحاولة',
-                          color: Colors.white, fullWidth: false),
+                      child: AppText.x2(
+                        s.retry,
+                        color: Colors.white,
+                        fullWidth: false,
+                      ),
                     ),
                   ),
                 ],
               ),
             ),
-          ]
-
-          else if (state.reports.isEmpty) ...[
+          ] else if (state.reports.isEmpty) ...[
             Container(
               width: double.infinity,
               padding: EdgeInsets.all(16.w),
               decoration: BoxDecoration(
-                color: AppColors.card,
+                color: theme.cardColor,
                 borderRadius: BorderRadius.circular(12),
               ),
               child: Center(
-                child: AppText.x2('لا توجد بلاغات حتى الآن',
-                    color: AppColors.x3, fullWidth: false),
+                child: AppText.x2(
+                  s.isEnglish
+                      ? 'No reports submitted yet'
+                      : 'لا توجد بلاغات حتى الآن',
+                  fullWidth: false,
+                ),
               ),
             ),
-          ]
-
-          else ...[
+          ] else ...[
             ...state.reports.map(
               (report) => _buildReportCard(
-                title: report.title,
+                context: context,
+                title: report.displayTitle,
                 subtitle: report.status,
                 description: report.ticketNumber,
+                onTap: () => Navigator.pushNamed(
+                  context,
+                  RouteNames.reportDetails,
+                  arguments: report,
+                ),
               ),
             ),
           ],
@@ -444,21 +502,27 @@ class HomeScreen extends StatelessWidget {
   }
 
   Widget _buildReportCard({
+    required BuildContext context,
     required String title,
     required String subtitle,
     required String description,
+    VoidCallback? onTap,
   }) {
+    final theme = Theme.of(context);
+    final onSurface = theme.colorScheme.onSurface;
+
     return GestureDetector(
+      onTap: onTap,
       child: Padding(
         padding: AppPadding.bottomPadding(16),
         child: Container(
           width: 343.w,
           height: 80.h,
           decoration: BoxDecoration(
-            color: AppColors.card,
+            color: theme.cardColor,
             borderRadius: BorderRadius.circular(12),
             border: Border.all(
-              color: AppColors.background.withValues(alpha: 0.05),
+              color: theme.dividerColor.withValues(alpha: 0.15),
               width: 2,
             ),
             boxShadow: [
@@ -477,10 +541,7 @@ class HomeScreen extends StatelessWidget {
                   AppImages.report,
                   width: 20,
                   height: 45,
-                  colorFilter: const ColorFilter.mode(
-                    Colors.black,
-                    BlendMode.srcIn,
-                  ),
+                  colorFilter: ColorFilter.mode(onSurface, BlendMode.srcIn),
                 ),
               ),
               Expanded(
@@ -490,17 +551,23 @@ class HomeScreen extends StatelessWidget {
                   children: [
                     Text(
                       title,
-                      style: AppTextStyles.x1(),
+                      style: AppTextStyles.x1(color: onSurface),
                       maxLines: 1,
                       overflow: TextOverflow.ellipsis,
                     ),
-                    AppText.x3(subtitle, color: AppColors.x3, fullWidth: false),
-                    AppText.x3(description,
-                        color: AppColors.primary, fullWidth: false),
+                    AppText.x3(subtitle, fullWidth: false),
+                    AppText.x3(
+                      description,
+                      color: AppColors.primary,
+                      fullWidth: false,
+                    ),
                   ],
                 ),
               ),
-              SvgPicture.asset(AppImages.leftArrow),
+              SvgPicture.asset(
+                AppImages.leftArrow,
+                colorFilter: ColorFilter.mode(onSurface, BlendMode.srcIn),
+              ),
               SizedBox(width: 12.w),
             ],
           ),
@@ -509,8 +576,10 @@ class HomeScreen extends StatelessWidget {
     );
   }
 
-  Widget _buildCityNewsSection(List<CityNews> newsList) {
+  Widget _buildCityNewsSection(BuildContext context, List<CityNews> newsList) {
     if (newsList.isEmpty) return const SizedBox.shrink();
+    final s = AppStrings.of(context);
+    final onSurface = Theme.of(context).colorScheme.onSurface;
 
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 16, horizontal: 16),
@@ -519,10 +588,14 @@ class HomeScreen extends StatelessWidget {
         children: [
           Row(
             children: [
-              AppText.h2('اخبار المدينه:',
-                  color: AppColors.h1, fullWidth: false),
+              AppText.h2(s.cityNews, fullWidth: false),
               const Spacer(),
-              SvgPicture.asset(AppImages.leftArrow, width: 24.w, height: 24.h),
+              SvgPicture.asset(
+                AppImages.leftArrow,
+                width: 24.w,
+                height: 24.h,
+                colorFilter: ColorFilter.mode(onSurface, BlendMode.srcIn),
+              ),
             ],
           ),
           SizedBox(height: 16.h),
@@ -534,6 +607,7 @@ class HomeScreen extends StatelessWidget {
               itemBuilder: (context, index) {
                 final news = newsList[index];
                 return _buildCityNewsCard(
+                  context: context,
                   title: news.title,
                   description: news.description,
                   imageUrl: news.imageUrl,
@@ -547,95 +621,113 @@ class HomeScreen extends StatelessWidget {
   }
 
   Widget _buildCityNewsCard({
+    required BuildContext context,
     required String title,
     required String description,
     required String imageUrl,
   }) {
-    return GestureDetector(
-      child: Container(
-        width: 250.w,
-        margin: const EdgeInsets.only(right: 16),
-        decoration: BoxDecoration(
-          color: AppColors.card,
-          borderRadius: BorderRadius.circular(12),
-          border: Border.all(
-            color: AppColors.background.withValues(alpha: 0.05),
-            width: 2,
+    final s = AppStrings.of(context);
+    final theme = Theme.of(context);
+    final onSurface = theme.colorScheme.onSurface;
+
+    return Container(
+      width: 250.w,
+      margin: EdgeInsetsDirectional.only(end: 16),
+      decoration: BoxDecoration(
+        color: theme.cardColor,
+        borderRadius: BorderRadius.circular(12),
+        border: Border.all(
+          color: theme.dividerColor.withValues(alpha: 0.15),
+          width: 2,
+        ),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.05),
+            blurRadius: 6,
+            offset: const Offset(0, 2),
           ),
-          boxShadow: [
-            BoxShadow(
-              color: Colors.black.withValues(alpha: 0.05),
-              blurRadius: 6,
-              offset: const Offset(0, 2),
+        ],
+      ),
+      child: Row(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          ClipRRect(
+            borderRadius: const BorderRadiusDirectional.only(
+              topStart: Radius.circular(10),
+              bottomStart: Radius.circular(10),
             ),
-          ],
-        ),
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            ClipRRect(
-              borderRadius: const BorderRadius.only(
-                topRight: Radius.circular(10),
-                bottomRight: Radius.circular(10),
-              ),
-              child: Image.asset(
-                imageUrl,
-                width: 108.w,
-                height: double.infinity,
-                fit: BoxFit.cover,
-              ),
-            ),
-            SizedBox(width: 8.w),
-            Expanded(
-              child: Padding(
-                padding: AppPadding.verticalPadding(8),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  mainAxisAlignment: MainAxisAlignment.start,
-                  children: [
-                    AppText.x1(title, fullWidth: false),
-                    SizedBox(height: 4.h),
-                    Expanded(
-                      child: Text(
-                        description,
-                        style: AppTextStyles.x2(),
-                        maxLines: 3,
-                        overflow: TextOverflow.ellipsis,
+            child: imageUrl.startsWith('http')
+                ? Image.network(
+                    imageUrl,
+                    width: 108.w,
+                    height: double.infinity,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => Image.asset(
+                      AppImages.cityImage,
+                      width: 108.w,
+                      height: double.infinity,
+                      fit: BoxFit.cover,
+                    ),
+                  )
+                : Image.asset(
+                    imageUrl,
+                    width: 108.w,
+                    height: double.infinity,
+                    fit: BoxFit.cover,
+                  ),
+          ),
+          SizedBox(width: 8.w),
+          Expanded(
+            child: Padding(
+              padding: AppPadding.verticalPadding(8),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisAlignment: MainAxisAlignment.start,
+                children: [
+                  AppText.x1(title, fullWidth: false),
+                  SizedBox(height: 4.h),
+                  Expanded(
+                    child: Text(
+                      description,
+                      style: AppTextStyles.x2(
+                        color: onSurface.withValues(alpha: 0.72),
+                      ),
+                      maxLines: 3,
+                      overflow: TextOverflow.ellipsis,
+                    ),
+                  ),
+                  SizedBox(height: 8.h),
+                  Container(
+                    width: 104.w,
+                    height: 25.h,
+                    decoration: BoxDecoration(
+                      color: theme.scaffoldBackgroundColor,
+                      borderRadius: BorderRadius.circular(8),
+                      border: Border.all(
+                        color: theme.dividerColor.withValues(alpha: 0.15),
+                        width: 2,
+                      ),
+                      boxShadow: [
+                        BoxShadow(
+                          color: Colors.black.withValues(alpha: 0.1),
+                          blurRadius: 6,
+                          offset: const Offset(0, 2),
+                        ),
+                      ],
+                    ),
+                    child: Center(
+                      child: AppText.x1(
+                        s.isEnglish ? 'Read more' : 'قراءه المزيد',
+                        color: AppColors.primary,
+                        fullWidth: false,
                       ),
                     ),
-                    SizedBox(height: 8.h),
-                    Container(
-                      width: 104.w,
-                      height: 25.h,
-                      decoration: BoxDecoration(
-                        color: AppColors.background,
-                        borderRadius: BorderRadius.circular(8),
-                        border: Border.all(
-                          color: AppColors.background.withValues(alpha: 0.05),
-                          width: 2,
-                        ),
-                        boxShadow: [
-                          BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.1),
-                            blurRadius: 6,
-                            offset: const Offset(0, 2),
-                          ),
-                        ],
-                      ),
-                      child: Center(
-                        child: AppText.x1(
-                          'قراءه المزيد',
-                          color: AppColors.primary,
-                          fullWidth: false,
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
+                  ),
+                ],
               ),
             ),
-          ],
-        ),
+          ),
+        ],
       ),
     );
   }
