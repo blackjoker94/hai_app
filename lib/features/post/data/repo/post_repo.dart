@@ -75,27 +75,42 @@ class PostRepo {
       final activeIssueRef =
           _firestore.collection('active_issues').doc(postDocRef.id);
 
+      final safeTitle = _clamp(
+        title.trim().isEmpty ? 'trash' : title.trim(),
+        50,
+      );
+      final safeDistrict = _clamp(
+        district.trim().isEmpty ? 'القاهرة' : district.trim(),
+        100,
+      );
+      final safeDescription = _clamp(description.trim(), 500);
+      final safeDepartment = _clamp(department.trim(), 100);
+      final safeCreatorName = _clamp(
+        userName.trim().isEmpty ? 'مواطن' : userName.trim(),
+        100,
+      );
+
       final postData = <String, dynamic>{
-        'title': title,
+        'title': safeTitle,
         'imageUrl': imageUrl,
         'location': {
           'lat': lat,
           'long': lng,
         },
-        'district': district.trim().isEmpty ? 'القاهرة' : district.trim(),
+        'district': safeDistrict,
         'status': 'قيد المراجعه',
         'severity': severity,
         'upvotes': 1,
         'creatorId': userId,
-        'creatorName': userName,
+        'creatorName': safeCreatorName,
         'createdAt': FieldValue.serverTimestamp(),
         'updatedAt': FieldValue.serverTimestamp(),
       };
-      if (description.trim().isNotEmpty) {
-        postData['description'] = description.trim();
+      if (safeDescription.isNotEmpty) {
+        postData['description'] = safeDescription;
       }
-      if (department.trim().isNotEmpty) {
-        postData['department'] = department.trim();
+      if (safeDepartment.isNotEmpty) {
+        postData['department'] = safeDepartment;
       }
       if (aiFeedback != null) {
         postData['aiFeedback'] = aiFeedback;
@@ -103,9 +118,9 @@ class PostRepo {
 
       batch.set(postDocRef, postData);
       batch.set(activeIssueRef, {
-        'category': title,
-        'title': title,
-        'district': district.trim().isEmpty ? 'القاهرة' : district.trim(),
+        'category': safeTitle,
+        'title': safeTitle,
+        'district': safeDistrict,
         'lat': lat,
         'long': lng,
         'status': 'قيد المراجعه',
@@ -127,7 +142,7 @@ class PostRepo {
       await _storage.write(key: 'user_points', value: actualPoints.toString());
       await _syncLeaderboard(
         userId: userId,
-        name: userName,
+        name: safeCreatorName,
         points: actualPoints,
       );
 
@@ -138,7 +153,7 @@ class PostRepo {
         lng: lng,
         creatorId: userId,
         userPoints: actualPoints,
-        creatorName: userName,
+        creatorName: safeCreatorName,
       );
     } on FirebaseException catch (e) {
       throw mapFirebaseException(e);
@@ -248,6 +263,9 @@ class PostRepo {
       throw ServerFailure(e.toString().replaceAll('Exception: ', ''));
     }
   }
+
+  String _clamp(String value, int maxLen) =>
+      value.length <= maxLen ? value : value.substring(0, maxLen);
 
   Future<void> _syncLeaderboard({
     required String userId,

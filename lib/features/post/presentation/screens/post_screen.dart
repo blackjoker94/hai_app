@@ -333,6 +333,7 @@ class _PostViewState extends State<_PostView> {
                   TextField(
                     controller: _descriptionController,
                     maxLines: 2,
+                    maxLength: 500,
                     enabled: !isSubmitting,
                     onChanged: cubit.updateDescription,
                     decoration: InputDecoration(
