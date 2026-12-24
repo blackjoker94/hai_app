@@ -1,4 +1,5 @@
 import 'package:dio/dio.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hai_app/core/network/errors/error_mapper.dart';
 import 'package:hai_app/core/network/errors/failure.dart';
@@ -66,6 +67,50 @@ void main() {
         ),
       );
       expect(failure, isA<TimeoutFailure>());
+    });
+  });
+
+  group('mapFirebaseException', () {
+    test('maps permission-denied to UnauthorizedFailure', () {
+      final failure = mapFirebaseException(
+        FirebaseException(plugin: 'cloud_firestore', code: 'permission-denied'),
+      );
+      expect(failure, isA<UnauthorizedFailure>());
+    });
+
+    test('maps unauthenticated to UnauthorizedFailure', () {
+      final failure = mapFirebaseException(
+        FirebaseException(plugin: 'cloud_firestore', code: 'unauthenticated'),
+      );
+      expect(failure, isA<UnauthorizedFailure>());
+    });
+
+    test('maps unavailable to NetworkFailure', () {
+      final failure = mapFirebaseException(
+        FirebaseException(plugin: 'cloud_firestore', code: 'unavailable'),
+      );
+      expect(failure, isA<NetworkFailure>());
+    });
+
+    test('maps deadline-exceeded to TimeoutFailure', () {
+      final failure = mapFirebaseException(
+        FirebaseException(plugin: 'cloud_firestore', code: 'deadline-exceeded'),
+      );
+      expect(failure, isA<TimeoutFailure>());
+    });
+
+    test('maps not-found to ServerFailure', () {
+      final failure = mapFirebaseException(
+        FirebaseException(plugin: 'cloud_firestore', code: 'not-found'),
+      );
+      expect(failure, isA<ServerFailure>());
+    });
+
+    test('maps unknown code to ServerFailure', () {
+      final failure = mapFirebaseException(
+        FirebaseException(plugin: 'cloud_firestore', code: 'internal'),
+      );
+      expect(failure, isA<ServerFailure>());
     });
   });
 }

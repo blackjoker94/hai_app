@@ -2,6 +2,7 @@ import 'dart:io';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:geolocator/geolocator.dart';
+import 'package:hai_app/core/network/errors/error_mapper.dart';
 import 'package:hai_app/core/network/errors/failure.dart';
 import 'package:hai_app/core/services/cloudinary_service.dart';
 import 'package:hai_app/core/services/firebase_auth_service.dart';
@@ -139,6 +140,8 @@ class PostRepo {
         userPoints: actualPoints,
         creatorName: userName,
       );
+    } on FirebaseException catch (e) {
+      throw mapFirebaseException(e);
     } catch (e) {
       if (e is Failure) rethrow;
       throw ServerFailure(e.toString().replaceAll('Exception: ', ''));
@@ -235,6 +238,8 @@ class PostRepo {
         points: nextPoints,
       );
       return nextPoints;
+    } on FirebaseException catch (e) {
+      throw mapFirebaseException(e);
     } catch (e) {
       if (e is Failure) rethrow;
       throw ServerFailure(e.toString().replaceAll('Exception: ', ''));

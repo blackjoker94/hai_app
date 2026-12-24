@@ -1,6 +1,7 @@
 // lib/features/report/data/remote/report_remote.dart
 
 import 'package:cloud_firestore/cloud_firestore.dart';
+import 'package:hai_app/core/network/errors/error_mapper.dart';
 import 'package:hai_app/core/network/errors/failure.dart';
 import 'package:hai_app/core/services/firebase_auth_service.dart';
 import 'package:hai_app/features/home/data/models/report_model.dart';
@@ -29,6 +30,8 @@ class PostsRemoteDataSource {
       reports.sort((a, b) => b.createdAt.compareTo(a.createdAt));
 
       return reports;
+    } on FirebaseException catch (e) {
+      throw mapFirebaseException(e);
     } catch (e) {
       throw ServerFailure('فشل تحميل البلاغات: ${e.toString()}');
     }

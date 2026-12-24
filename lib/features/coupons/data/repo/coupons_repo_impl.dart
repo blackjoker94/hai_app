@@ -3,6 +3,7 @@ import 'dart:math';
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:hai_app/core/network/api_result.dart';
+import 'package:hai_app/core/network/errors/error_mapper.dart';
 import 'package:hai_app/core/network/errors/failure.dart';
 import 'package:hai_app/core/services/firebase_auth_service.dart';
 import 'package:hai_app/features/coupons/domain/entity/coupon_entity.dart';
@@ -77,6 +78,8 @@ class CouponsRepoImpl implements CouponsRepository {
           redeemed: redeemed,
         ),
       );
+    } on FirebaseException catch (e) {
+      return ApiFailure(mapFirebaseException(e));
     } catch (e) {
       return ApiFailure(ServerFailure('تعذّر تحميل الكوبونات: $e'));
     }
@@ -145,6 +148,8 @@ class CouponsRepoImpl implements CouponsRepository {
       await _storage.write(key: 'user_points', value: newPoints.toString());
 
       return await getCouponsOverview();
+    } on FirebaseException catch (e) {
+      return ApiFailure(mapFirebaseException(e));
     } catch (e) {
       return ApiFailure(ServerFailure('فشل استبدال الكوبون: $e'));
     }

@@ -2,6 +2,7 @@
 
 import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
+import 'package:hai_app/core/network/errors/error_mapper.dart';
 import 'package:hai_app/core/network/errors/failure.dart';
 import 'package:hai_app/core/services/firebase_auth_service.dart';
 import 'package:hai_app/features/auth/data/model/user.dart';
@@ -65,6 +66,8 @@ class AuthRepo {
       await _saveSession(user: user);
       await _syncLeaderboard(user);
       return user;
+    } on FirebaseException catch (e) {
+      throw mapFirebaseException(e);
     } catch (e) {
       if (e is Failure) rethrow;
       throw ServerFailure(e.toString().replaceAll('Exception: ', ''));
@@ -109,6 +112,8 @@ class AuthRepo {
       await _syncLeaderboard(user);
 
       return user;
+    } on FirebaseException catch (e) {
+      throw mapFirebaseException(e);
     } catch (e) {
       if (e is Failure) rethrow;
       throw ServerFailure(e.toString().replaceAll('Exception: ', ''));

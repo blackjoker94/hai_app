@@ -1,6 +1,32 @@
 import 'package:dio/dio.dart';
+import 'package:firebase_core/firebase_core.dart';
 import 'package:flutter/foundation.dart';
 import 'package:hai_app/core/network/errors/failure.dart';
+
+Failure mapFirebaseException(FirebaseException e) {
+  switch (e.code) {
+    case 'permission-denied':
+      return const UnauthorizedFailure(
+        'ليس لديك صلاحية لتنفيذ هذا الإجراء، يرجى إعادة تسجيل الدخول والمحاولة مرة أخرى',
+      );
+    case 'unauthenticated':
+      return const UnauthorizedFailure(
+        'انتهت جلسة تسجيل الدخول، يرجى تسجيل الدخول مرة أخرى',
+      );
+    case 'unavailable':
+      return const NetworkFailure(
+        'الخدمة غير متاحة حاليًا، تحقق من اتصالك بالإنترنت',
+      );
+    case 'deadline-exceeded':
+      return const TimeoutFailure(
+        'انتهت مهلة الاتصال بالخادم، يرجى المحاولة مرة أخرى',
+      );
+    case 'not-found':
+      return const ServerFailure('البيانات المطلوبة غير موجودة');
+    default:
+      return const ServerFailure('حدث خطأ في الخادم، يرجى المحاولة لاحقًا');
+  }
+}
 
 Failure mapDioException(DioException e) {
   debugPrint("🔴 mapDioException called");

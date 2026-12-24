@@ -1,4 +1,6 @@
+import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:hai_app/core/network/api_result.dart';
+import 'package:hai_app/core/network/errors/error_mapper.dart';
 import 'package:hai_app/core/network/errors/failure.dart';
 import 'package:hai_app/features/leaderboard/data/remote/leaderboard_remote.dart';
 import 'package:hai_app/features/leaderboard/domain/entity/leaderboard_entry.dart';
@@ -19,6 +21,8 @@ class LeaderboardRepoImpl implements LeaderboardRepository {
         for (int i = 0; i < models.length; i++) models[i].toEntity(i + 1),
       ];
       return ApiSuccess(entries);
+    } on FirebaseException catch (e) {
+      return ApiFailure(mapFirebaseException(e));
     } catch (e) {
       return ApiFailure(ServerFailure('تعذّر تحميل لوحة المتصدرين: $e'));
     }
