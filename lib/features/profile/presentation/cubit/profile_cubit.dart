@@ -2,60 +2,56 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:hai_app/core/services/firebase_auth_service.dart';
-import 'package:hai_app/features/home/data/models/hero_progress.dart';
+import 'package:hai_app/core/services/image_service.dart';
+import 'package:hai_app/features/profile/data/repo/profile_repo_impl.dart';
+import 'package:hai_app/features/profile/domain/repo/profile_repository.dart';
 import 'package:injectable/injectable.dart';
 import 'profile_state.dart';
 
 @injectable
 class ProfileCubit extends Cubit<ProfileState> {
-  final FlutterSecureStorage _storage;
-  final FirebaseFirestore _firestore;
-  final FirebaseAuthService _authService;
+  final ProfileRepository _repository;
+  final ImageService? _imageService;
 
+  /// Legacy constructor kept for generated `injection.config.dart` compatibility.
   ProfileCubit(
-    this._storage,
-    this._firestore,
-    this._authService,
-  ) : super(const ProfileState()) {
+    FlutterSecureStorage storage,
+    FirebaseFirestore firestore,
+    FirebaseAuthService authService,
+  )   : _repository = ProfileRepoImpl(storage, firestore, authService, null),
+        _imageService = null,
+        super(const ProfileState()) {
     loadUserData();
   }
 
-  Future<void> loadUserData() async {
-    var userName = await _storage.read(key: 'user_name') ?? 'المستخدم';
-    if (isClosed) return;
-    var userAddress = await _storage.read(key: 'user_address') ?? '';
-    if (isClosed) return;
-    var pointsStr = await _storage.read(key: 'user_points') ?? '0';
-    if (isClosed) return;
-    var points = int.tryParse(pointsStr) ?? 0;
-
-    final uid = _authService.currentUserId;
-    if (uid != null) {
-      try {
-        final userDoc = await _firestore.collection('users').doc(uid).get();
-        if (isClosed) return;
-        final data = userDoc.data();
-        if (data != null) {
-          points = (data['points'] as num?)?.toInt() ?? points;
-          userName = data['name'] as String? ?? userName;
-          userAddress = data['address'] as String? ?? userAddress;
-          await _storage.write(key: 'user_points', value: points.toString());
-          await _storage.write(key: 'user_name', value: userName);
-          await _storage.write(key: 'user_address', value: userAddress);
-        }
-      } catch (_) {}
+  ProfileCubit.withRepository(
+    this._repository,
+    this._imageService, {
+    bool autoLoad = true,
+  }) : super(const ProfileState()) {
+    if (autoLoad) {
+      loadUserData();
     }
+  }
 
+  Future<void> loadUserData() async {
+    final result = await _repository.loadProfile();
     if (isClosed) return;
-    final hero = HeroProgress.fromPoints(points);
 
-    emit(state.copyWith(
-      userName: userName,
-      userAddress: userAddress,
-      userRank: hero.currentRank,
-      points: points,
-      clearFeedback: true,
-    ));
+    result.fold(
+      (failure) => emit(state.copyWith(feedbackMessage: failure.message)),
+      (profile) => emit(
+        state.copyWith(
+          userName: profile.userName,
+          userAddress: profile.userAddress,
+          userRank: profile.userRank,
+          points: profile.points,
+          photoUrl: profile.photoUrl,
+          clearPhotoUrl: profile.photoUrl == null,
+          clearFeedback: true,
+        ),
+      ),
+    );
   }
 
   Future<void> updateProfile({
@@ -63,49 +59,92 @@ class ProfileCubit extends Cubit<ProfileState> {
     required String address,
   }) async {
     final trimmedName = name.trim();
-    final trimmedAddress = address.trim();
     if (trimmedName.isEmpty) {
       emit(state.copyWith(feedbackMessage: 'يرجى إدخال الاسم'));
       return;
     }
 
     emit(state.copyWith(isSaving: true, clearFeedback: true));
-    try {
-      final uid = _authService.currentUserId;
-      if (uid != null) {
-        await _firestore.collection('users').doc(uid).update({
-          'name': trimmedName,
-          'address': trimmedAddress,
-          'updatedAt': FieldValue.serverTimestamp(),
-        });
-        try {
-          await _firestore.collection('leaderboard').doc(uid).set({
-            'name': trimmedName,
-            'points': state.points,
-            'rank': state.userRank,
-            'updatedAt': FieldValue.serverTimestamp(),
-          }, SetOptions(merge: true));
-        } catch (_) {
-          // Best-effort leaderboard sync
-        }
-      }
+    final result = await _repository.updateProfile(
+      name: trimmedName,
+      address: address,
+    );
+    if (isClosed) return;
 
-      await _storage.write(key: 'user_name', value: trimmedName);
-      await _storage.write(key: 'user_address', value: trimmedAddress);
-      if (isClosed) return;
+    result.fold(
+      (failure) => emit(
+        state.copyWith(
+          isSaving: false,
+          feedbackMessage: failure.message,
+        ),
+      ),
+      (profile) => emit(
+        state.copyWith(
+          userName: profile.userName,
+          userAddress: profile.userAddress,
+          userRank: profile.userRank,
+          points: profile.points,
+          photoUrl: profile.photoUrl,
+          clearPhotoUrl: profile.photoUrl == null,
+          isSaving: false,
+          feedbackMessage: 'تم تحديث البيانات بنجاح',
+        ),
+      ),
+    );
+  }
 
-      emit(state.copyWith(
-        userName: trimmedName,
-        userAddress: trimmedAddress,
-        isSaving: false,
-        feedbackMessage: 'تم تحديث البيانات بنجاح',
-      ));
-    } catch (e) {
-      if (isClosed) return;
-      emit(state.copyWith(
-        isSaving: false,
-        feedbackMessage: 'تعذّر تحديث البيانات، يرجى المحاولة لاحقًا',
-      ));
-    }
+  Future<void> pickAndUploadPhoto({required bool fromCamera}) async {
+    final imageService = _imageService;
+    if (imageService == null || state.isUploadingPhoto) return;
+
+    final file = await imageService.pickImage(
+      fromCamera: fromCamera,
+      imageQuality: 80,
+    );
+    if (isClosed || file == null) return;
+
+    emit(state.copyWith(isUploadingPhoto: true, clearFeedback: true));
+    final result = await _repository.uploadProfilePhoto(file.path);
+    if (isClosed) return;
+
+    result.fold(
+      (failure) => emit(
+        state.copyWith(
+          isUploadingPhoto: false,
+          feedbackMessage: failure.message,
+        ),
+      ),
+      (url) => emit(
+        state.copyWith(
+          photoUrl: url,
+          isUploadingPhoto: false,
+          feedbackMessage: 'تم تحديث الصورة الشخصية بنجاح',
+        ),
+      ),
+    );
+  }
+
+  Future<void> removePhoto() async {
+    if (state.isUploadingPhoto) return;
+
+    emit(state.copyWith(isUploadingPhoto: true, clearFeedback: true));
+    final result = await _repository.removeProfilePhoto();
+    if (isClosed) return;
+
+    result.fold(
+      (failure) => emit(
+        state.copyWith(
+          isUploadingPhoto: false,
+          feedbackMessage: failure.message,
+        ),
+      ),
+      (_) => emit(
+        state.copyWith(
+          clearPhotoUrl: true,
+          isUploadingPhoto: false,
+          feedbackMessage: 'تم حذف الصورة الشخصية',
+        ),
+      ),
+    );
   }
 }

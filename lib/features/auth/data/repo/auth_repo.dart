@@ -135,6 +135,7 @@ class AuthRepo {
         'name': user.name,
         'points': user.points,
         'rank': HeroProgress.fromPoints(user.points).currentRank,
+        if (user.photoUrl != null) 'photoUrl': user.photoUrl,
         'updatedAt': FieldValue.serverTimestamp(),
       }, SetOptions(merge: true));
     } catch (_) {
@@ -177,5 +178,10 @@ class AuthRepo {
     await _storage.write(key: 'user_national_id', value: user.nationalId);
     await _storage.write(key: 'user_points', value: user.points.toString());
     await _storage.write(key: 'is_admin', value: user.isAdmin.toString());
+    if (user.photoUrl != null && user.photoUrl!.isNotEmpty) {
+      await _storage.write(key: 'user_photo_url', value: user.photoUrl);
+    } else {
+      await _storage.delete(key: 'user_photo_url');
+    }
   }
 }

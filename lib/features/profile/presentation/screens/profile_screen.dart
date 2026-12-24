@@ -11,6 +11,7 @@ import 'package:hai_app/core/styling/app_colors.dart';
 import 'package:hai_app/core/styling/app_images.dart';
 import 'package:hai_app/core/styling/app_padding.dart';
 import 'package:hai_app/core/styling/app_text.dart';
+import 'package:hai_app/core/widgets/user_avatar.dart';
 import 'package:hai_app/features/auth/presentation/cubits/auth_cubit/auth_cubit.dart';
 import 'package:hai_app/features/auth/presentation/cubits/auth_cubit/auth_state.dart';
 import 'package:hai_app/features/home/presentation/cubit/home_cubit.dart';
@@ -37,6 +38,15 @@ class ProfileScreen extends StatelessWidget {
                   (route) => false,
                 );
               }
+            },
+          ),
+          BlocListener<ProfileCubit, ProfileState>(
+            listenWhen: (prev, curr) =>
+                prev.photoUrl != curr.photoUrl ||
+                prev.userName != curr.userName ||
+                prev.userAddress != curr.userAddress,
+            listener: (context, state) {
+              context.read<HomeCubit>().loadHomeData(isRefresh: true);
             },
           ),
           BlocListener<ProfileCubit, ProfileState>(
@@ -204,34 +214,67 @@ class ProfileScreen extends StatelessWidget {
                 clipBehavior: Clip.none,
                 alignment: Alignment.center,
                 children: [
-                  Container(
-                    padding: EdgeInsets.all(3.w),
-                    decoration: BoxDecoration(
-                      shape: BoxShape.circle,
-                      border: Border.all(color: AppColors.primary, width: 3.w),
-                    ),
-                    child: ClipOval(
-                      child: Image.asset(
-                        AppImages.profilePic,
-                        width: 80.r,
-                        height: 80.r,
-                        fit: BoxFit.cover,
+                  GestureDetector(
+                    onTap: state.isUploadingPhoto
+                        ? null
+                        : () => _showPhotoOptionsSheet(
+                              context,
+                              context.read<ProfileCubit>(),
+                              state,
+                              s,
+                            ),
+                    child: Container(
+                      padding: EdgeInsets.all(3.w),
+                      decoration: BoxDecoration(
+                        shape: BoxShape.circle,
+                        border:
+                            Border.all(color: AppColors.primary, width: 3.w),
+                      ),
+                      child: Stack(
+                        alignment: Alignment.center,
+                        children: [
+                          UserAvatar(
+                            photoUrl: state.photoUrl,
+                            radius: 40.r,
+                          ),
+                          if (state.isUploadingPhoto)
+                            Container(
+                              width: 80.r,
+                              height: 80.r,
+                              decoration: BoxDecoration(
+                                shape: BoxShape.circle,
+                                color: Colors.black.withValues(alpha: 0.45),
+                              ),
+                              child: const Center(
+                                child: SizedBox(
+                                  width: 24,
+                                  height: 24,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2.5,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                              ),
+                            ),
+                        ],
                       ),
                     ),
                   ),
                   Positioned(
-                    bottom: 10,
+                    bottom: 6,
                     right: 0,
                     child: GestureDetector(
-                      onTap: () => _showEditProfileDialog(
-                        context,
-                        context.read<ProfileCubit>(),
-                        state,
-                        s,
-                      ),
+                      onTap: state.isUploadingPhoto
+                          ? null
+                          : () => _showPhotoOptionsSheet(
+                                context,
+                                context.read<ProfileCubit>(),
+                                state,
+                                s,
+                              ),
                       child: Container(
-                        width: 26.r,
-                        height: 26.r,
+                        width: 28.r,
+                        height: 28.r,
                         decoration: BoxDecoration(
                           shape: BoxShape.circle,
                           color: Colors.white,
@@ -240,17 +283,42 @@ class ProfileScreen extends StatelessWidget {
                             width: 2.w,
                           ),
                         ),
-                        child: SvgPicture.asset(AppImages.edit),
+                        child: Icon(
+                          Icons.camera_alt_rounded,
+                          size: 14.r,
+                          color: AppColors.primary,
+                        ),
                       ),
                     ),
                   ),
                 ],
               ),
               SizedBox(height: 12.h),
-              AppText.h2(
-                state.userName,
-                color: Theme.of(context).colorScheme.onSurface,
-                textAlign: TextAlign.center,
+              Row(
+                mainAxisSize: MainAxisSize.min,
+                mainAxisAlignment: MainAxisAlignment.center,
+                children: [
+                  AppText.h2(
+                    state.userName,
+                    color: Theme.of(context).colorScheme.onSurface,
+                    textAlign: TextAlign.center,
+                    fullWidth: false,
+                  ),
+                  SizedBox(width: 6.w),
+                  GestureDetector(
+                    onTap: () => _showEditProfileDialog(
+                      context,
+                      context.read<ProfileCubit>(),
+                      state,
+                      s,
+                    ),
+                    child: SvgPicture.asset(
+                      AppImages.edit,
+                      width: 18.r,
+                      height: 18.r,
+                    ),
+                  ),
+                ],
               ),
               SizedBox(height: 6.h),
               Row(
@@ -471,6 +539,64 @@ class ProfileScreen extends StatelessWidget {
                 Navigator.pop(sheetCtx);
               },
             ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showPhotoOptionsSheet(
+    BuildContext context,
+    ProfileCubit cubit,
+    ProfileState state,
+    AppStrings s,
+  ) {
+    final hasPhoto = state.photoUrl != null && state.photoUrl!.isNotEmpty;
+    showModalBottomSheet<void>(
+      context: context,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(16)),
+      ),
+      builder: (sheetCtx) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Padding(
+              padding: EdgeInsets.symmetric(vertical: 12.h),
+              child: AppText.h2(
+                hasPhoto ? s.changeProfilePhoto : s.addProfilePhoto,
+                fullWidth: false,
+              ),
+            ),
+            ListTile(
+              leading:
+                  const Icon(Icons.photo_library, color: AppColors.primary),
+              title: Text(s.chooseFromGallery),
+              onTap: () {
+                Navigator.pop(sheetCtx);
+                cubit.pickAndUploadPhoto(fromCamera: false);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.camera_alt, color: AppColors.primary),
+              title: Text(s.takePhoto),
+              onTap: () {
+                Navigator.pop(sheetCtx);
+                cubit.pickAndUploadPhoto(fromCamera: true);
+              },
+            ),
+            if (hasPhoto)
+              ListTile(
+                leading: const Icon(Icons.delete_outline, color: Colors.red),
+                title: Text(
+                  s.removePhoto,
+                  style: const TextStyle(color: Colors.red),
+                ),
+                onTap: () {
+                  Navigator.pop(sheetCtx);
+                  cubit.removePhoto();
+                },
+              ),
           ],
         ),
       ),

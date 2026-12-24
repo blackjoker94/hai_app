@@ -33,9 +33,15 @@ class LeaderboardRepoImpl implements LeaderboardRepository {
     required String userId,
     required String name,
     required int points,
+    String? photoUrl,
   }) async {
     try {
-      await _remote.upsertUser(userId: userId, name: name, points: points);
+      await _remote.upsertUser(
+        userId: userId,
+        name: name,
+        points: points,
+        photoUrl: photoUrl,
+      );
     } catch (_) {
       // Best-effort sync; do not fail core flows if leaderboard sync fails offline.
     }

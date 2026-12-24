@@ -6,6 +6,7 @@ class User {
   final String address;
   final String email;
   final int points;
+  final String? photoUrl;
 
   User({
     required this.userId,
@@ -15,9 +16,11 @@ class User {
     required this.address,
     this.email = '',
     this.points = 0,
+    this.photoUrl,
   });
 
   factory User.fromFirestore(Map<String, dynamic> json, String docId) {
+    final rawPhoto = (json['photoUrl'] as String?)?.trim();
     return User(
       userId: docId,
       isAdmin: json['isAdmin'] as bool? ?? false,
@@ -26,10 +29,12 @@ class User {
       address: json['address'] as String? ?? '',
       email: json['email'] as String? ?? '',
       points: (json['points'] as num?)?.toInt() ?? 0,
+      photoUrl: (rawPhoto != null && rawPhoto.isNotEmpty) ? rawPhoto : null,
     );
   }
 
   factory User.fromJson(Map<String, dynamic> json) {
+    final rawPhoto = (json['photoUrl'] as String?)?.trim();
     return User(
       userId: (json['userId'] ?? json['uid'] ?? json['_id']) as String? ?? '',
       isAdmin: json['isAdmin'] as bool? ?? false,
@@ -38,6 +43,7 @@ class User {
       address: json['address'] as String? ?? '',
       email: json['email'] as String? ?? '',
       points: (json['points'] as num?)?.toInt() ?? 0,
+      photoUrl: (rawPhoto != null && rawPhoto.isNotEmpty) ? rawPhoto : null,
     );
   }
 
@@ -50,6 +56,7 @@ class User {
       'address': address,
       'email': email,
       'points': points,
+      'photoUrl': photoUrl,
     };
   }
 
@@ -61,6 +68,7 @@ class User {
       'address': address,
       'email': email,
       'points': points,
+      if (photoUrl != null) 'photoUrl': photoUrl,
     };
   }
 }

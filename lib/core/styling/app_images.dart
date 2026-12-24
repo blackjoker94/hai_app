@@ -1,8 +1,6 @@
 class AppImages {
 
   //Images
-  static const String profilePic = 'assets/images/profile.png';
-  static const String profilePic2 = 'assets/images/profile2.png';
   static const String cityImage = 'assets/images/cityImage.png';
   static const String crown = 'assets/images/crown.png';
   static const String navCenterBg = 'assets/images/nav_center_bg.png';

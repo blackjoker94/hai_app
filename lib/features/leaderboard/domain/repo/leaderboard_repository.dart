@@ -8,5 +8,6 @@ abstract class LeaderboardRepository {
     required String userId,
     required String name,
     required int points,
+    String? photoUrl,
   });
 }

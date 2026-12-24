@@ -98,6 +98,18 @@ class AppStrings {
   String get logout => isEnglish ? 'Logout' : 'تسجيل الخروج';
   String get editProfile => isEnglish ? 'Edit Profile' : 'تعديل البيانات';
   String get save => isEnglish ? 'Save' : 'حفظ';
+  String get addProfilePhoto =>
+      isEnglish ? 'Add Profile Photo' : 'إضافة صورة شخصية';
+  String get changeProfilePhoto =>
+      isEnglish ? 'Change Profile Photo' : 'تغيير الصورة الشخصية';
+  String get chooseFromGallery =>
+      isEnglish ? 'Choose from Gallery' : 'اختر من المعرض';
+  String get takePhoto => isEnglish ? 'Take Photo' : 'التقط صورة';
+  String get removePhoto => isEnglish ? 'Remove Photo' : 'حذف الصورة';
+  String get photoUpdated =>
+      isEnglish ? 'Profile photo updated' : 'تم تحديث الصورة الشخصية بنجاح';
+  String get photoRemoved =>
+      isEnglish ? 'Profile photo removed' : 'تم حذف الصورة الشخصية';
 
   // Coupons
   String get couponsTitle => isEnglish ? 'Rewards & Coupons' : 'الكوبونات';

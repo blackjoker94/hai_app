@@ -21,12 +21,14 @@ class LeaderboardRemoteDataSource {
     required String userId,
     required String name,
     required int points,
+    String? photoUrl,
   }) async {
     final rank = HeroProgress.fromPoints(points).currentRank;
     await _firestore.collection('leaderboard').doc(userId).set({
       'name': name.trim().isEmpty ? 'مواطن' : name.trim(),
       'points': points < 0 ? 0 : points,
       'rank': rank,
+      if (photoUrl != null) 'photoUrl': photoUrl,
       'updatedAt': FieldValue.serverTimestamp(),
     }, SetOptions(merge: true));
   }

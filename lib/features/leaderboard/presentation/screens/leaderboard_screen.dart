@@ -7,6 +7,7 @@ import 'package:hai_app/core/services/firebase_auth_service.dart';
 import 'package:hai_app/core/styling/app_colors.dart';
 import 'package:hai_app/core/styling/app_text.dart';
 import 'package:hai_app/core/styling/app_text_styles.dart';
+import 'package:hai_app/core/widgets/user_avatar.dart';
 import 'package:hai_app/features/leaderboard/domain/entity/leaderboard_entry.dart';
 import 'package:hai_app/features/leaderboard/presentation/cubit/leaderboard_cubit.dart';
 import 'package:hai_app/features/leaderboard/presentation/cubit/leaderboard_state.dart';
@@ -137,6 +138,11 @@ class _LeaderboardTile extends StatelessWidget {
                 fontWeight: FontWeight.bold,
               ),
             ),
+          ),
+          SizedBox(width: 10.w),
+          UserAvatar(
+            photoUrl: entry.photoUrl,
+            radius: 18.r,
           ),
           SizedBox(width: 12.w),
           Expanded(

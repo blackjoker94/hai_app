@@ -38,6 +38,10 @@ class HomeCubit extends Cubit<HomeState> {
       var userAddress = await _storage.read(key: 'user_address') ?? '';
       var pointsStr = await _storage.read(key: 'user_points') ?? '0';
       var points = int.tryParse(pointsStr) ?? 0;
+      var userPhotoUrl = (await _storage.read(key: 'user_photo_url'))?.trim();
+      if (userPhotoUrl != null && userPhotoUrl.isEmpty) {
+        userPhotoUrl = null;
+      }
 
       // Sync latest authoritative profile from Firestore if online
       final uid = _authService.currentUserId;
@@ -50,9 +54,32 @@ class HomeCubit extends Cubit<HomeState> {
             points = (data['points'] as num?)?.toInt() ?? points;
             userName = data['name'] as String? ?? userName;
             userAddress = data['address'] as String? ?? userAddress;
+            final rawPhoto = (data['photoUrl'] as String?)?.trim();
+            userPhotoUrl =
+                (rawPhoto != null && rawPhoto.isNotEmpty) ? rawPhoto : null;
             await _storage.write(key: 'user_points', value: points.toString());
             await _storage.write(key: 'user_name', value: userName);
             await _storage.write(key: 'user_address', value: userAddress);
+            if (userPhotoUrl != null) {
+              await _storage.write(key: 'user_photo_url', value: userPhotoUrl);
+            } else {
+              await _storage.delete(key: 'user_photo_url');
+            }
+
+            // Best-effort sync so existing logged-in users appear on the leaderboard.
+            try {
+              final safeName = userName.trim().isEmpty ? 'مواطن' : userName.trim();
+              await _firestore.collection('leaderboard').doc(uid).set(
+                {
+                  'name': safeName,
+                  'points': points < 0 ? 0 : points,
+                  'rank': HeroProgress.fromPoints(points).currentRank,
+                  'photoUrl': userPhotoUrl ?? '',
+                  'updatedAt': FieldValue.serverTimestamp(),
+                },
+                SetOptions(merge: true),
+              );
+            } catch (_) {}
           }
         } catch (_) {}
       }
@@ -115,6 +142,8 @@ class HomeCubit extends Cubit<HomeState> {
         news: newsData,
         userName: userName,
         userAddress: userAddress,
+        userPhotoUrl: userPhotoUrl,
+        clearUserPhotoUrl: userPhotoUrl == null,
         isRefreshing: false,
         reportsError: reportsError,
         clearReportsError: reportsError == null,

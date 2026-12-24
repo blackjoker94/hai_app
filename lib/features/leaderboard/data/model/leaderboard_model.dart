@@ -7,18 +7,21 @@ class LeaderboardModel {
   final String name;
   final int points;
   final String rank;
+  final String? photoUrl;
 
   const LeaderboardModel({
     required this.userId,
     required this.name,
     required this.points,
     required this.rank,
+    this.photoUrl,
   });
 
   factory LeaderboardModel.fromFirestore(DocumentSnapshot doc) {
     final data = doc.data() as Map<String, dynamic>? ?? {};
     final pts = (data['points'] as num?)?.toInt() ?? 0;
     final rank = data['rank'] as String? ?? HeroProgress.fromPoints(pts).currentRank;
+    final rawPhoto = (data['photoUrl'] as String?)?.trim();
     return LeaderboardModel(
       userId: doc.id,
       name: (data['name'] as String?)?.trim().isNotEmpty == true
@@ -26,6 +29,7 @@ class LeaderboardModel {
           : 'مواطن',
       points: pts,
       rank: rank,
+      photoUrl: (rawPhoto != null && rawPhoto.isNotEmpty) ? rawPhoto : null,
     );
   }
 
@@ -35,5 +39,6 @@ class LeaderboardModel {
         points: points,
         rankTitle: rank,
         position: position,
+        photoUrl: photoUrl,
       );
 }

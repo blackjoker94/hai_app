@@ -21,5 +21,21 @@ void main() {
       final cleared = initial.copyWith(clearError: true);
       expect(cleared.errorMessage, isNull);
     });
+
+    test('HomeState.copyWith sets userPhotoUrl', () {
+      const initial = HomeState();
+      final updated = initial.copyWith(
+        userPhotoUrl: 'https://example.com/avatar.jpg',
+      );
+      expect(updated.userPhotoUrl, 'https://example.com/avatar.jpg');
+    });
+
+    test('HomeState.copyWith(clearUserPhotoUrl: true) clears userPhotoUrl', () {
+      const initial = HomeState(
+        userPhotoUrl: 'https://example.com/avatar.jpg',
+      );
+      final cleared = initial.copyWith(clearUserPhotoUrl: true);
+      expect(cleared.userPhotoUrl, isNull);
+    });
   });
 }

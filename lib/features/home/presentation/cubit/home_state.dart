@@ -11,6 +11,7 @@ class HomeState {
   final List<CityNews> news;
   final String userName;
   final String userAddress;
+  final String? userPhotoUrl;
   final bool isRefreshing;
   final String? reportsError;
 
@@ -21,6 +22,7 @@ class HomeState {
     this.news = const [],
     this.userName = '',
     this.userAddress = '',
+    this.userPhotoUrl,
     this.isRefreshing = false,
     this.reportsError,
   });
@@ -32,6 +34,8 @@ class HomeState {
     List<CityNews>? news,
     String? userName,
     String? userAddress,
+    String? userPhotoUrl,
+    bool clearUserPhotoUrl = false,
     bool? isRefreshing,
     String? reportsError,
     bool clearReportsError = false,
@@ -43,6 +47,8 @@ class HomeState {
       news: news ?? this.news,
       userName: userName ?? this.userName,
       userAddress: userAddress ?? this.userAddress,
+      userPhotoUrl:
+          clearUserPhotoUrl ? null : (userPhotoUrl ?? this.userPhotoUrl),
       isRefreshing: isRefreshing ?? this.isRefreshing,
       reportsError: clearReportsError ? null : (reportsError ?? this.reportsError),
     );

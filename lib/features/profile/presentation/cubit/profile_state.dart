@@ -5,7 +5,9 @@ class ProfileState extends Equatable {
   final String userAddress;
   final String userRank;
   final int points;
+  final String? photoUrl;
   final bool isSaving;
+  final bool isUploadingPhoto;
   final String? feedbackMessage;
 
   const ProfileState({
@@ -13,7 +15,9 @@ class ProfileState extends Equatable {
     this.userAddress = '',
     this.userRank = '',
     this.points = 0,
+    this.photoUrl,
     this.isSaving = false,
+    this.isUploadingPhoto = false,
     this.feedbackMessage,
   });
 
@@ -22,7 +26,10 @@ class ProfileState extends Equatable {
     String? userAddress,
     String? userRank,
     int? points,
+    String? photoUrl,
+    bool clearPhotoUrl = false,
     bool? isSaving,
+    bool? isUploadingPhoto,
     String? feedbackMessage,
     bool clearFeedback = false,
   }) {
@@ -31,7 +38,9 @@ class ProfileState extends Equatable {
       userAddress: userAddress ?? this.userAddress,
       userRank: userRank ?? this.userRank,
       points: points ?? this.points,
+      photoUrl: clearPhotoUrl ? null : (photoUrl ?? this.photoUrl),
       isSaving: isSaving ?? this.isSaving,
+      isUploadingPhoto: isUploadingPhoto ?? this.isUploadingPhoto,
       feedbackMessage:
           clearFeedback ? null : (feedbackMessage ?? this.feedbackMessage),
     );
@@ -43,7 +52,9 @@ class ProfileState extends Equatable {
         userAddress,
         userRank,
         points,
+        photoUrl,
         isSaving,
+        isUploadingPhoto,
         feedbackMessage,
       ];
 }

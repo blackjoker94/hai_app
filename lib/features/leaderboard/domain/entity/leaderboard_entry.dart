@@ -6,6 +6,7 @@ class LeaderboardEntry extends Equatable {
   final int points;
   final String rankTitle;
   final int position;
+  final String? photoUrl;
 
   const LeaderboardEntry({
     required this.userId,
@@ -13,8 +14,9 @@ class LeaderboardEntry extends Equatable {
     required this.points,
     required this.rankTitle,
     required this.position,
+    this.photoUrl,
   });
 
   @override
-  List<Object?> get props => [userId, name, points, rankTitle, position];
+  List<Object?> get props => [userId, name, points, rankTitle, position, photoUrl];
 }

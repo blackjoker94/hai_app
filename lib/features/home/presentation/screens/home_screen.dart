@@ -12,6 +12,7 @@ import 'package:hai_app/core/styling/app_images.dart';
 import 'package:hai_app/core/styling/app_padding.dart';
 import 'package:hai_app/core/styling/app_text.dart';
 import 'package:hai_app/core/styling/app_text_styles.dart';
+import 'package:hai_app/core/widgets/user_avatar.dart';
 import 'package:hai_app/features/home/data/models/city_news.dart';
 import 'package:hai_app/features/home/data/models/hero_progress.dart';
 import 'package:hai_app/features/home/presentation/cubit/home_cubit.dart';
@@ -87,9 +88,9 @@ class HomeScreen extends StatelessWidget {
       padding: const EdgeInsets.all(16),
       child: Row(
         children: [
-          const CircleAvatar(
+          UserAvatar(
+            photoUrl: state.userPhotoUrl,
             radius: 30,
-            backgroundImage: AssetImage(AppImages.profilePic),
           ),
           SizedBox(width: 12.w),
           Expanded(

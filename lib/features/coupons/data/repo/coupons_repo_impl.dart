@@ -133,11 +133,13 @@ class CouponsRepoImpl implements CouponsRepository {
 
       await batch.commit();
       try {
+        final photoUrl = (userData['photoUrl'] as String?)?.trim();
         await _firestore.collection('leaderboard').doc(uid).set(
           {
             'name': userName,
             'points': newPoints,
             'rank': HeroProgress.fromPoints(newPoints).currentRank,
+            if (photoUrl != null && photoUrl.isNotEmpty) 'photoUrl': photoUrl,
             'updatedAt': FieldValue.serverTimestamp(),
           },
           SetOptions(merge: true),
