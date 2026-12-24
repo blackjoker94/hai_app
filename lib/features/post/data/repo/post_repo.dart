@@ -231,13 +231,16 @@ class PostRepo {
       batch.update(userRef, {'points': FieldValue.increment(10)});
 
       await batch.commit();
-      await _storage.write(key: 'user_points', value: nextPoints.toString());
+      final updatedDoc = await userRef.get();
+      final actualPoints =
+          (updatedDoc.data()?['points'] as num?)?.toInt() ?? nextPoints;
+      await _storage.write(key: 'user_points', value: actualPoints.toString());
       await _syncLeaderboard(
         userId: userId,
-        name: userName,
-        points: nextPoints,
+        name: _clamp(userName.trim().isEmpty ? 'مواطن' : userName.trim(), 100),
+        points: actualPoints,
       );
-      return nextPoints;
+      return actualPoints;
     } on FirebaseException catch (e) {
       throw mapFirebaseException(e);
     } catch (e) {

@@ -352,19 +352,26 @@ service cloud.firestore {
       // Any authenticated user can read leaderboard entries
       allow read: if isAuthenticated();
 
-      // Owner can create their own leaderboard entry with validated fields
-      allow create: if isOwner(userId) &&
-                       isValidLeaderboardEntry(request.resource.data);
+      // Admin or owner can create their own leaderboard entry; owner points must match users/{userId}.points (or 0 if absent)
+      allow create: if (isAdmin() && isValidLeaderboardEntry(request.resource.data)) || (
+        isOwner(userId) &&
+        isValidLeaderboardEntry(request.resource.data) &&
+        (
+          (exists(/databases/$(database)/documents/users/$(userId)) &&
+           request.resource.data.points == get(/databases/$(database)/documents/users/$(userId)).data.get('points', 0)) ||
+          (!exists(/databases/$(database)/documents/users/$(userId)) &&
+           request.resource.data.points == 0)
+        )
+      );
 
-      // Admin or owner can update leaderboard entry with valid points transitions
+      // Admin or owner can update leaderboard entry; owner points must stay unchanged or match users/{userId}.points
       allow update: if (isAdmin() && isValidLeaderboardEntry(request.resource.data)) || (
         isOwner(userId) &&
         isValidLeaderboardEntry(request.resource.data) &&
         (
           request.resource.data.points == resource.data.points ||
-          request.resource.data.points == resource.data.points + 25 ||
-          request.resource.data.points == resource.data.points + 10 ||
-          request.resource.data.points < resource.data.points
+          (exists(/databases/$(database)/documents/users/$(userId)) &&
+           request.resource.data.points == get(/databases/$(database)/documents/users/$(userId)).data.get('points', 0))
         )
       );
 
