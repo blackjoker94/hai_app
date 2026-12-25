@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:flutter_test/flutter_test.dart';
 import 'package:hai_app/core/network/api_result.dart';
 import 'package:hai_app/core/network/errors/failure.dart';
@@ -8,6 +9,8 @@ import 'package:hai_app/features/coupons/presentation/cubit/coupons_state.dart';
 
 class _FakeCouponsRepo implements CouponsRepository {
   int points;
+  int redeemCallCount = 0;
+  Completer<ApiResult<CouponsOverview>>? pendingRedeem;
   final List<RedeemedCoupon> redeemed = [];
 
   _FakeCouponsRepo({this.points = 100});
@@ -34,6 +37,10 @@ class _FakeCouponsRepo implements CouponsRepository {
 
   @override
   Future<ApiResult<CouponsOverview>> redeemCoupon(CouponOffer offer) async {
+    redeemCallCount++;
+    if (pendingRedeem != null) {
+      return pendingRedeem!.future;
+    }
     if (points < offer.costPoints) {
       return const ApiFailure(ServerFailure('نقاطك غير كافية'));
     }
@@ -79,6 +86,29 @@ void main() {
       expect(loaded.overview.points, 20);
       expect(loaded.overview.redeemed, isEmpty);
       expect(loaded.isErrorFeedback, isTrue);
+      await cubit.close();
+    });
+
+    test('ignores concurrent redeemOffer calls while redemption is in flight', () async {
+      final repo = _FakeCouponsRepo(points: 100);
+      final completer = Completer<ApiResult<CouponsOverview>>();
+      repo.pendingRedeem = completer;
+
+      final cubit = CouponsCubit(repo);
+      await cubit.loadCoupons();
+
+      final first = cubit.redeemOffer(_FakeCouponsRepo.offer);
+      final second = cubit.redeemOffer(_FakeCouponsRepo.offer);
+
+      expect(repo.redeemCallCount, 1);
+
+      repo.pendingRedeem = null;
+      repo.points = 50;
+      completer.complete(await repo.getCouponsOverview());
+      await Future.wait([first, second]);
+
+      expect(repo.redeemCallCount, 1);
+      expect((cubit.state as CouponsLoaded).overview.points, 50);
       await cubit.close();
     });
   });

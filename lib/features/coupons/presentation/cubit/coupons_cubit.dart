@@ -22,6 +22,7 @@ class CouponsCubit extends Cubit<CouponsState> {
   Future<void> redeemOffer(CouponOffer offer) async {
     final currentState = state;
     if (currentState is! CouponsLoaded) return;
+    if (currentState.redeemingOfferId != null) return;
 
     if (currentState.overview.points < offer.costPoints) {
       emit(

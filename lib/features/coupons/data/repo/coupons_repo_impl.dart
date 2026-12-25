@@ -96,20 +96,8 @@ class CouponsRepoImpl implements CouponsRepository {
       }
 
       final userRef = _firestore.collection('users').doc(uid);
-      final userDoc = await userRef.get();
-      final userData = userDoc.data() ?? {};
-      final currentPoints = (userData['points'] as num?)?.toInt() ?? 0;
-      final userName = (userData['name'] as String?) ??
-          await _storage.read(key: 'user_name') ??
-          'مواطن';
-
-      if (currentPoints < offer.costPoints) {
-        return const ApiFailure(
-          ServerFailure('نقاطك الحالية غير كافية لهذا الكوبون'),
-        );
-      }
-
-      final newPoints = currentPoints - offer.costPoints;
+      final couponRef = userRef.collection('coupons').doc();
+      final fallbackName = await _storage.read(key: 'user_name') ?? 'مواطن';
       final now = DateTime.now();
       final expiresAt = DateTime(
         now.year,
@@ -117,29 +105,46 @@ class CouponsRepoImpl implements CouponsRepository {
         now.day,
       );
       final code = _generateCode();
-      final couponRef = userRef.collection('coupons').doc();
 
-      final batch = _firestore.batch();
-      batch.update(userRef, {'points': newPoints});
-      batch.set(couponRef, {
-        'offerId': offer.id,
-        'title': offer.titleAr,
-        'discountLabel': offer.discountLabel,
-        'costPoints': offer.costPoints,
-        'code': code,
-        'redeemedAt': Timestamp.fromDate(now),
-        'expiresAt': Timestamp.fromDate(expiresAt),
+      final txResult = await _firestore.runTransaction((transaction) async {
+        final userDoc = await transaction.get(userRef);
+        final userData = userDoc.data() ?? {};
+        final currentPoints = (userData['points'] as num?)?.toInt() ?? 0;
+        final userName = (userData['name'] as String?) ?? fallbackName;
+        final photoUrl = (userData['photoUrl'] as String?)?.trim();
+
+        if (currentPoints < offer.costPoints) {
+          throw const ServerFailure('نقاطك الحالية غير كافية لهذا الكوبون');
+        }
+
+        final newPoints = currentPoints - offer.costPoints;
+        transaction.update(userRef, {'points': newPoints});
+        transaction.set(couponRef, {
+          'offerId': offer.id,
+          'title': offer.titleAr,
+          'discountLabel': offer.discountLabel,
+          'costPoints': offer.costPoints,
+          'code': code,
+          'redeemedAt': Timestamp.fromDate(now),
+          'expiresAt': Timestamp.fromDate(expiresAt),
+        });
+
+        return (
+          newPoints: newPoints,
+          userName: userName,
+          photoUrl: photoUrl,
+        );
       });
 
-      await batch.commit();
       try {
-        final photoUrl = (userData['photoUrl'] as String?)?.trim();
         await _firestore.collection('leaderboard').doc(uid).set(
           {
-            'name': userName,
-            'points': newPoints,
-            'rank': HeroProgress.fromPoints(newPoints).currentRank,
-            if (photoUrl != null && photoUrl.isNotEmpty) 'photoUrl': photoUrl,
+            'name': txResult.userName.trim().isEmpty
+                ? 'مواطن'
+                : txResult.userName.trim(),
+            'points': txResult.newPoints,
+            'rank': HeroProgress.fromPoints(txResult.newPoints).currentRank,
+            'photoUrl': txResult.photoUrl ?? '',
             'updatedAt': FieldValue.serverTimestamp(),
           },
           SetOptions(merge: true),
@@ -147,9 +152,14 @@ class CouponsRepoImpl implements CouponsRepository {
       } catch (_) {
         // Best-effort leaderboard sync
       }
-      await _storage.write(key: 'user_points', value: newPoints.toString());
+      await _storage.write(
+        key: 'user_points',
+        value: txResult.newPoints.toString(),
+      );
 
       return await getCouponsOverview();
+    } on Failure catch (f) {
+      return ApiFailure(f);
     } on FirebaseException catch (e) {
       return ApiFailure(mapFirebaseException(e));
     } catch (e) {

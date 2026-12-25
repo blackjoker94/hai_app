@@ -1,5 +1,6 @@
 import 'package:dotted_border/dotted_border.dart';
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:flutter_svg/svg.dart';
@@ -10,6 +11,7 @@ import 'package:hai_app/core/styling/app_images.dart';
 import 'package:hai_app/core/styling/app_padding.dart';
 import 'package:hai_app/core/styling/app_text.dart';
 import 'package:hai_app/core/styling/app_text_styles.dart';
+import 'package:hai_app/features/coupons/data/repo/coupons_repo_impl.dart';
 import 'package:hai_app/features/coupons/domain/entity/coupon_entity.dart';
 import 'package:hai_app/features/coupons/presentation/cubit/coupons_cubit.dart';
 import 'package:hai_app/features/coupons/presentation/cubit/coupons_state.dart';
@@ -98,6 +100,7 @@ class CouponsScreen extends StatelessWidget {
                           offer: offer,
                           userPoints: overview.points,
                           isRedeeming: redeemingOfferId == offer.id,
+                          isAnyRedeeming: redeemingOfferId != null,
                           s: s,
                           onRedeem: () =>
                               context.read<CouponsCubit>().redeemOffer(offer),
@@ -121,7 +124,7 @@ class CouponsScreen extends StatelessWidget {
                         )
                       else
                         ...overview.redeemed.map(
-                          (coupon) => _RedeemedCouponCard(coupon: coupon),
+                          (coupon) => _RedeemedCouponCard(coupon: coupon, s: s),
                         ),
                     ],
                   ),
@@ -181,6 +184,7 @@ class _OfferTile extends StatelessWidget {
   final CouponOffer offer;
   final int userPoints;
   final bool isRedeeming;
+  final bool isAnyRedeeming;
   final AppStrings s;
   final VoidCallback onRedeem;
 
@@ -188,6 +192,7 @@ class _OfferTile extends StatelessWidget {
     required this.offer,
     required this.userPoints,
     required this.isRedeeming,
+    required this.isAnyRedeeming,
     required this.s,
     required this.onRedeem,
   });
@@ -243,7 +248,7 @@ class _OfferTile extends StatelessWidget {
             ),
           ),
           ElevatedButton(
-            onPressed: (!canAfford || isRedeeming) ? null : onRedeem,
+            onPressed: (!canAfford || isAnyRedeeming) ? null : onRedeem,
             style: ElevatedButton.styleFrom(
               backgroundColor: AppColors.primary,
               disabledBackgroundColor: AppColors.x3.withValues(alpha: 0.3),
@@ -273,8 +278,19 @@ class _OfferTile extends StatelessWidget {
 
 class _RedeemedCouponCard extends StatelessWidget {
   final RedeemedCoupon coupon;
+  final AppStrings s;
 
-  const _RedeemedCouponCard({required this.coupon});
+  const _RedeemedCouponCard({required this.coupon, required this.s});
+
+  String _localizedTitle() {
+    if (!s.isEnglish) return coupon.title;
+    for (final offer in CouponsRepoImpl.defaultOffers) {
+      if (offer.id == coupon.offerId) {
+        return offer.titleEn;
+      }
+    }
+    return coupon.title;
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -315,7 +331,7 @@ class _RedeemedCouponCard extends StatelessWidget {
                     ),
                     SizedBox(height: 8.h),
                     AppText.x2(
-                      'ينتهي في $exp',
+                      s.isEnglish ? 'Expires $exp' : 'ينتهي في $exp',
                       color: AppColors.h2,
                       fullWidth: false,
                     ),
@@ -343,24 +359,47 @@ class _RedeemedCouponCard extends StatelessWidget {
                     crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
                       AppText.x1(
-                        coupon.title,
+                        _localizedTitle(),
                         color: AppColors.primary,
                         fullWidth: false,
                       ),
                       SizedBox(height: 8.h),
-                      Container(
-                        padding: EdgeInsets.symmetric(
-                          horizontal: 10.w,
-                          vertical: 4.h,
-                        ),
-                        decoration: BoxDecoration(
-                          color: Colors.black.withValues(alpha: 0.06),
-                          borderRadius: BorderRadius.circular(8.r),
-                        ),
-                        child: Text(
-                          coupon.code,
-                          style: AppTextStyles.x2(color: AppColors.h1)
-                              .copyWith(fontWeight: FontWeight.bold),
+                      GestureDetector(
+                        onTap: () {
+                          Clipboard.setData(ClipboardData(text: coupon.code));
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            SnackBar(
+                              content: Text(s.copiedVoucher),
+                              backgroundColor: AppColors.success,
+                              behavior: SnackBarBehavior.floating,
+                            ),
+                          );
+                        },
+                        child: Container(
+                          padding: EdgeInsets.symmetric(
+                            horizontal: 10.w,
+                            vertical: 4.h,
+                          ),
+                          decoration: BoxDecoration(
+                            color: Colors.black.withValues(alpha: 0.06),
+                            borderRadius: BorderRadius.circular(8.r),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Text(
+                                coupon.code,
+                                style: AppTextStyles.x2(color: AppColors.h1)
+                                    .copyWith(fontWeight: FontWeight.bold),
+                              ),
+                              SizedBox(width: 6.w),
+                              const Icon(
+                                Icons.copy_rounded,
+                                size: 14,
+                                color: AppColors.primary,
+                              ),
+                            ],
+                          ),
                         ),
                       ),
                     ],
