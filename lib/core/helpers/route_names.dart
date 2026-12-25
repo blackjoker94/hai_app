@@ -13,4 +13,5 @@ class RouteNames {
   static const leaderboard = '/leaderboard';
   static const coupons = '/coupons';
   static const posts = '/post';
+  static const issueMap = '/issue_map';
 }

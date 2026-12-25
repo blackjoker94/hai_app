@@ -12,15 +12,20 @@ import 'package:hai_app/core/services/geocoding_service.dart';
 import 'package:hai_app/core/services/image_service.dart';
 import 'package:hai_app/core/services/notification_service.dart';
 import 'package:hai_app/core/services/offline_sync_service.dart';
+import 'package:hai_app/core/services/report_status_watcher_service.dart';
 import 'package:hai_app/core/services/report_triage_service.dart';
 import 'package:hai_app/core/settings/app_settings_cubit.dart';
 import 'package:hai_app/features/coupons/data/repo/coupons_repo_impl.dart';
 import 'package:hai_app/features/coupons/domain/repo/coupons_repository.dart';
 import 'package:hai_app/features/coupons/presentation/cubit/coupons_cubit.dart';
+import 'package:hai_app/features/home/presentation/cubit/home_cubit.dart';
 import 'package:hai_app/features/leaderboard/data/remote/leaderboard_remote.dart';
 import 'package:hai_app/features/leaderboard/data/repo/leaderboard_repo.dart';
 import 'package:hai_app/features/leaderboard/domain/repo/leaderboard_repository.dart';
 import 'package:hai_app/features/leaderboard/presentation/cubit/leaderboard_cubit.dart';
+import 'package:hai_app/features/map/data/repo/issue_map_repo_impl.dart';
+import 'package:hai_app/features/map/domain/repo/issue_map_repository.dart';
+import 'package:hai_app/features/map/presentation/cubit/issue_map_cubit.dart';
 import 'package:hai_app/features/notification/data/repo/notifications_repo_impl.dart';
 import 'package:hai_app/features/notification/domain/repo/notifications_repository.dart';
 import 'package:hai_app/features/notification/presentation/cubit/notifications_cubit.dart';
@@ -50,13 +55,25 @@ Future<void> configureDependencies() async {
     () => ReportTriageService(),
   );
   getIt.registerLazySingleton<OfflineReportQueue>(
-    () => OfflineReportQueue(getIt<FileService>()),
+    () => OfflineReportQueue(
+      getIt<FileService>(),
+      authService: getIt<FirebaseAuthService>(),
+    ),
   );
   getIt.registerLazySingleton<OfflineSyncService>(
     () => OfflineSyncService(
       getIt<ConnectivityService>(),
       getIt<OfflineReportQueue>(),
       getIt<PostRepo>(),
+      getIt<LocalNotificationService>(),
+      getIt<FirebaseAuthService>(),
+    ),
+  );
+
+  getIt.registerLazySingleton<ReportStatusWatcherService>(
+    () => ReportStatusWatcherService(
+      getIt<FirebaseFirestore>(),
+      getIt<FirebaseAuthService>(),
       getIt<LocalNotificationService>(),
     ),
   );
@@ -66,10 +83,37 @@ Future<void> configureDependencies() async {
     () => NotificationsRepoImpl(
       getIt<PostsRemoteDataSource>(),
       getIt<LocalNotificationService>(),
+      statusWatcher: getIt<ReportStatusWatcherService>(),
     ),
   );
   getIt.registerFactory<NotificationsCubit>(
     () => NotificationsCubit(getIt<NotificationsRepository>()),
+  );
+
+  // Issue Map
+  getIt.registerLazySingleton<IssueMapRepository>(
+    () => IssueMapRepoImpl(
+      getIt<FirebaseFirestore>(),
+      getIt<PostRepo>(),
+    ),
+  );
+  getIt.registerFactory<IssueMapCubit>(
+    () => IssueMapCubit(
+      getIt<IssueMapRepository>(),
+      geoService: getIt<GeoService>(),
+      authService: getIt<FirebaseAuthService>(),
+    ),
+  );
+
+  // Override HomeCubit to attach real-time status watcher
+  getIt.registerFactory<HomeCubit>(
+    () => HomeCubit(
+      getIt<FlutterSecureStorage>(),
+      getIt<PostsRemoteDataSource>(),
+      getIt<FirebaseFirestore>(),
+      getIt<FirebaseAuthService>(),
+      statusWatcher: getIt<ReportStatusWatcherService>(),
+    ),
   );
 
   // Leaderboard

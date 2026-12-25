@@ -10,6 +10,7 @@ import 'package:hai_app/core/helpers/route_names.dart';
 import 'package:hai_app/core/services/classification_service.dart';
 import 'package:hai_app/core/services/notification_service.dart';
 import 'package:hai_app/core/services/offline_sync_service.dart';
+import 'package:hai_app/core/services/report_status_watcher_service.dart';
 import 'package:hai_app/core/settings/app_settings_cubit.dart';
 import 'package:hai_app/core/settings/app_settings_state.dart';
 import 'package:hai_app/core/styling/app_colors.dart';
@@ -21,7 +22,11 @@ Future<void> main() async {
   await Firebase.initializeApp(
     options: DefaultFirebaseOptions.currentPlatform,
   );
-  await dotenv.load(fileName: '.env');
+  try {
+    await dotenv.load(fileName: '.env');
+  } catch (e) {
+    debugPrint('Failed to load .env: $e');
+  }
 
   await Hive.initFlutter();
   await Hive.openBox('cached');
@@ -43,6 +48,7 @@ Future<void> main() async {
   }
 
   getIt<OfflineSyncService>().startListening();
+  getIt<ReportStatusWatcherService>().startListening();
 
   runApp(HaiApp(appRouter: AppRouter()));
 }
