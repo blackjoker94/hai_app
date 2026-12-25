@@ -1,6 +1,13 @@
 import React, { useState, useEffect } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
-import { collection, doc, getDoc, getDocs } from 'firebase/firestore';
+import {
+  collection,
+  doc,
+  getDoc,
+  getDocs,
+  serverTimestamp,
+  updateDoc,
+} from 'firebase/firestore';
 import { db } from '../firebase';
 import {
   formatReportDate,
@@ -8,6 +15,7 @@ import {
   parseFirestoreDate,
   translateReportTitle,
 } from '../utils/reportUtils';
+import { uploadImageToCloudinary } from '../utils/cloudinaryUpload';
 import './Profile.css';
 
 const Profile = () => {
@@ -21,6 +29,18 @@ const Profile = () => {
   const [reportError, setReportError] = useState('');
   const [geoDistrict, setGeoDistrict] = useState('جاري تحديد الموقع...');
   const [imageFailed, setImageFailed] = useState(false);
+  const [employees, setEmployees] = useState([]);
+  const [uploadingProof, setUploadingProof] = useState(false);
+  const [assigning, setAssigning] = useState(false);
+  const [actionMessage, setActionMessage] = useState('');
+
+  useEffect(() => {
+    getDocs(collection(db, 'employees'))
+      .then((snap) => {
+        setEmployees(snap.docs.map((d) => ({ ...d.data(), id: d.id })));
+      })
+      .catch(() => {});
+  }, []);
 
   useEffect(() => {
     let cancelled = false;
@@ -30,6 +50,14 @@ const Profile = () => {
       setReportData(stateReport);
       setIsLoadingReport(false);
       setReportError('');
+      if (id) {
+        getDoc(doc(db, 'posts', id))
+          .then((snap) => {
+            if (cancelled || !snap.exists()) return;
+            setReportData({ ...snap.data(), _id: snap.id, id: snap.id });
+          })
+          .catch(() => {});
+      }
       return () => {
         cancelled = true;
       };
@@ -101,10 +129,14 @@ const Profile = () => {
       : NaN;
   const hasCoords = Number.isFinite(latNum) && Number.isFinite(longNum);
 
+  const hasReport = Boolean(reportData);
+  const fallbackDistrict =
+    typeof reportData?.district === 'string' ? reportData.district.trim() : '';
+
   useEffect(() => {
-    if (!reportData) return;
+    if (!hasReport) return;
     if (!hasCoords) {
-      setGeoDistrict('لم يتم تحديد إحداثيات');
+      setGeoDistrict(fallbackDistrict || 'لم يتم تحديد إحداثيات');
       return;
     }
 
@@ -126,14 +158,16 @@ const Profile = () => {
           const addressParts = data.display_name.split(',');
           const filteredParts = addressParts.filter((part) => isNaN(part.trim()));
           const cleanAddress = filteredParts.slice(0, 3).join('، ').trim();
-          setGeoDistrict(cleanAddress || 'تعذر جلب العنوان التفصيلي');
+          setGeoDistrict(
+            cleanAddress || fallbackDistrict || 'تعذر جلب العنوان التفصيلي',
+          );
         } else {
-          setGeoDistrict('تعذر جلب العنوان التفصيلي');
+          setGeoDistrict(fallbackDistrict || 'تعذر جلب العنوان التفصيلي');
         }
       } catch (error) {
         if (error.name === 'AbortError') return;
         console.error('Error:', error);
-        setGeoDistrict('تعذر جلب العنوان التفصيلي');
+        setGeoDistrict(fallbackDistrict || 'تعذر جلب العنوان التفصيلي');
       }
     };
 
@@ -142,7 +176,7 @@ const Profile = () => {
     return () => {
       controller.abort();
     };
-  }, [reportData, hasCoords, latNum, longNum]);
+  }, [hasReport, fallbackDistrict, hasCoords, latNum, longNum]);
 
   if (isLoadingReport) {
     return (
@@ -181,6 +215,53 @@ const Profile = () => {
     : '';
 
   const showImage = Boolean(reportData.imageUrl) && !imageFailed;
+  const reportId = reportData._id || reportData.id || '';
+
+  const handleUploadAfterPhoto = async (e) => {
+    const inputEl = e.target;
+    const file = inputEl.files?.[0];
+    if (!file || !reportId) return;
+    setUploadingProof(true);
+    setActionMessage('');
+    try {
+      const url = await uploadImageToCloudinary(file);
+      await updateDoc(doc(db, 'posts', reportId), {
+        afterImageUrl: url,
+        updatedAt: serverTimestamp(),
+      });
+      setReportData((prev) => ({ ...prev, afterImageUrl: url }));
+      setActionMessage('تم رفع صورة ما بعد الإصلاح بنجاح');
+    } catch (err) {
+      setActionMessage(err.message || 'فشل رفع صورة ما بعد الإصلاح');
+    } finally {
+      setUploadingProof(false);
+      if (inputEl) inputEl.value = '';
+    }
+  };
+
+  const handleAssignEmployee = async (empId) => {
+    if (!reportId) return;
+    const emp = employees.find((item) => item.id === empId);
+    setAssigning(true);
+    setActionMessage('');
+    try {
+      await updateDoc(doc(db, 'posts', reportId), {
+        assignedEmployeeId: emp ? emp.id : '',
+        assignedEmployeeName: emp ? emp.name || '' : '',
+        updatedAt: serverTimestamp(),
+      });
+      setReportData((prev) => ({
+        ...prev,
+        assignedEmployeeId: emp ? emp.id : '',
+        assignedEmployeeName: emp ? emp.name || '' : '',
+      }));
+      setActionMessage(emp ? `تم تعيين ${emp.name}` : 'تم إلغاء التعيين');
+    } catch {
+      setActionMessage('فشل تحديث الموظف المسؤول');
+    } finally {
+      setAssigning(false);
+    }
+  };
 
   return (
     <div className="profile-wrapper-fullscreen" dir="rtl">
@@ -248,6 +329,28 @@ const Profile = () => {
                 </span>
               </div>
             )}
+            {reportData.department && (
+              <div className="detail-item">
+                <span className="label">الجهة المختصة:</span>
+                <span className="value">{reportData.department}</span>
+              </div>
+            )}
+            {reportData.severity && (
+              <div className="detail-item">
+                <span className="label">الخطورة:</span>
+                <span className="value">
+                  {reportData.severity === 'critical'
+                    ? 'عاجلة'
+                    : reportData.severity === 'low'
+                      ? 'منخفضة'
+                      : 'متوسطة'}
+                </span>
+              </div>
+            )}
+            <div className="detail-item">
+              <span className="label">التأكيدات:</span>
+              <span className="value">{reportData.upvotes || 1}</span>
+            </div>
           </div>
 
           <div className="emp-tasks-clean">
@@ -255,6 +358,95 @@ const Profile = () => {
             <p style={{ padding: '10px', color: '#ffffff' }}>
               {translateReportTitle(reportData.title)}
             </p>
+            {typeof reportData.description === 'string' &&
+              reportData.description.trim() !== '' && (
+                <p
+                  style={{
+                    padding: '4px 10px 10px',
+                    color: 'rgba(255,255,255,0.9)',
+                    fontSize: '12px',
+                  }}
+                >
+                  {reportData.description}
+                </p>
+              )}
+          </div>
+
+          <div className="emp-tasks-clean">
+            <h3>الموظف المسؤول</h3>
+            <select
+              value={reportData.assignedEmployeeId || ''}
+              disabled={assigning}
+              onChange={(e) => handleAssignEmployee(e.target.value)}
+              style={{
+                width: '100%',
+                padding: '8px 10px',
+                borderRadius: '8px',
+                border: 'none',
+                fontFamily: 'inherit',
+                fontSize: '12px',
+                marginTop: '6px',
+              }}
+            >
+              <option value="">-- غير معين --</option>
+              {employees.map((emp) => (
+                <option key={emp.id} value={emp.id}>
+                  {emp.name} ({emp.district})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div className="emp-tasks-clean">
+            <h3>صورة بعد الإصلاح</h3>
+            {reportData.afterImageUrl ? (
+              <img
+                src={reportData.afterImageUrl}
+                alt="بعد الإصلاح"
+                style={{
+                  width: '100%',
+                  maxHeight: '140px',
+                  objectFit: 'cover',
+                  borderRadius: '10px',
+                  marginBottom: '8px',
+                }}
+              />
+            ) : (
+              <p style={{ fontSize: '11px', opacity: 0.9, marginBottom: '8px' }}>
+                لم يتم رفع صورة بعد الإصلاح حتى الآن.
+              </p>
+            )}
+            <label
+              style={{
+                display: 'inline-block',
+                width: '100%',
+                textAlign: 'center',
+                padding: '8px 12px',
+                background: 'rgba(255,255,255,0.2)',
+                borderRadius: '8px',
+                cursor: 'pointer',
+                fontSize: '12px',
+                fontWeight: 700,
+              }}
+            >
+              {uploadingProof
+                ? 'جاري الرفع...'
+                : reportData.afterImageUrl
+                  ? 'تحديث صورة بعد الإصلاح'
+                  : 'رفع صورة بعد الإصلاح'}
+              <input
+                type="file"
+                accept="image/*"
+                onChange={handleUploadAfterPhoto}
+                disabled={uploadingProof}
+                style={{ display: 'none' }}
+              />
+            </label>
+            {actionMessage && (
+              <p style={{ fontSize: '11px', marginTop: '8px', textAlign: 'center' }}>
+                {actionMessage}
+              </p>
+            )}
           </div>
         </div>
 
