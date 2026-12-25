@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import 'package:flutter/services.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:hai_app/core/l10n/app_strings.dart';
 import 'package:hai_app/core/styling/app_colors.dart';
@@ -65,7 +66,7 @@ class ReportDetailsScreen extends StatelessWidget {
             children: [
               Expanded(
                 child: Text(
-                  report.displayTitle,
+                  report.localizedTitle(s.isEnglish),
                   style: AppTextStyles.h2(
                     color: Theme.of(context).colorScheme.onSurface,
                   ),
@@ -86,22 +87,53 @@ class ReportDetailsScreen extends StatelessWidget {
             ],
           ),
           SizedBox(height: 8.h),
-          Text(
-            '${report.ticketNumber} · ${report.formattedDate}',
-            style: AppTextStyles.x3(color: AppColors.primary),
+          GestureDetector(
+            onTap: () {
+              Clipboard.setData(ClipboardData(text: report.id));
+              ScaffoldMessenger.of(context).showSnackBar(
+                SnackBar(
+                  content: Text(s.copiedTicket),
+                  backgroundColor: AppColors.success,
+                  behavior: SnackBarBehavior.floating,
+                ),
+              );
+            },
+            child: Row(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  '${report.localizedTicketNumber(s.isEnglish)} · ${report.formattedDate}',
+                  style: AppTextStyles.x3(color: AppColors.primary),
+                ),
+                SizedBox(width: 6.w),
+                const Icon(
+                  Icons.copy_rounded,
+                  size: 14,
+                  color: AppColors.primary,
+                ),
+              ],
+            ),
           ),
           if (report.district.isNotEmpty) ...[
             SizedBox(height: 6.h),
             Text(
               '${s.isEnglish ? 'District' : 'الحي'}: ${report.district}',
-              style: AppTextStyles.x2(color: AppColors.x1),
+              style: AppTextStyles.x2(
+                color: Theme.of(context).brightness == Brightness.dark
+                    ? Colors.white70
+                    : AppColors.x1,
+              ),
             ),
           ],
           if (report.department.isNotEmpty) ...[
             SizedBox(height: 6.h),
             Text(
               '${s.department}: ${report.department}',
-              style: AppTextStyles.x2(color: AppColors.x1),
+              style: AppTextStyles.x2(
+                color: Theme.of(context).brightness == Brightness.dark
+                    ? Colors.white70
+                    : AppColors.x1,
+              ),
             ),
           ],
           if (report.description.isNotEmpty) ...[
@@ -191,17 +223,27 @@ class ReportDetailsScreen extends StatelessWidget {
           SizedBox(height: 8.h),
           ClipRRect(
             borderRadius: BorderRadius.circular(12.r),
-            child: Image.network(
-              report.imageUrl,
-              height: 180.h,
-              width: double.infinity,
-              fit: BoxFit.cover,
-              errorBuilder: (_, __, ___) => Container(
-                height: 120.h,
-                color: Colors.grey.shade200,
-                child: const Center(child: Icon(Icons.image_not_supported)),
-              ),
-            ),
+            child: report.imageUrl.trim().isNotEmpty
+                ? Image.network(
+                    report.imageUrl,
+                    height: 180.h,
+                    width: double.infinity,
+                    fit: BoxFit.cover,
+                    errorBuilder: (_, __, ___) => Container(
+                      height: 120.h,
+                      color: Colors.grey.shade200,
+                      child: const Center(
+                        child: Icon(Icons.image_not_supported),
+                      ),
+                    ),
+                  )
+                : Container(
+                    height: 120.h,
+                    color: Colors.grey.shade200,
+                    child: const Center(
+                      child: Icon(Icons.image_not_supported),
+                    ),
+                  ),
           ),
           SizedBox(height: 16.h),
           AppText.x1(

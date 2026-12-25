@@ -29,8 +29,21 @@ class MyReportsScreen extends StatelessWidget {
   }
 }
 
-class _MyReportsView extends StatelessWidget {
+class _MyReportsView extends StatefulWidget {
   const _MyReportsView();
+
+  @override
+  State<_MyReportsView> createState() => _MyReportsViewState();
+}
+
+class _MyReportsViewState extends State<_MyReportsView> {
+  final TextEditingController _searchController = TextEditingController();
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -98,11 +111,101 @@ class _MyReportsView extends StatelessWidget {
             children: [
               SizedBox(height: 16.h),
               _buildFilterTabs(context, state.selectedFilterIndex),
-              SizedBox(height: 24.h),
+              SizedBox(height: 12.h),
+              _buildSearchAndSeverity(context, state.selectedSeverity),
+              SizedBox(height: 12.h),
               Expanded(child: _buildReportsList(context, state)),
             ],
           );
         },
+      ),
+    );
+  }
+
+  Widget _buildSearchAndSeverity(
+    BuildContext context,
+    String selectedSeverity,
+  ) {
+    final s = AppStrings.of(context);
+    final cubit = context.read<ReportsCubit>();
+    final theme = Theme.of(context);
+    return Padding(
+      padding: AppPadding.horizontalPadding(16),
+      child: Column(
+        children: [
+          TextField(
+            controller: _searchController,
+            onChanged: cubit.setSearchQuery,
+            decoration: InputDecoration(
+              hintText: s.searchReportsHint,
+              prefixIcon: const Icon(Icons.search_rounded),
+              filled: true,
+              fillColor: theme.cardColor,
+              contentPadding: EdgeInsets.symmetric(
+                horizontal: 14.w,
+                vertical: 10.h,
+              ),
+              border: OutlineInputBorder(
+                borderRadius: BorderRadius.circular(12.r),
+                borderSide: BorderSide.none,
+              ),
+            ),
+          ),
+          SizedBox(height: 8.h),
+          SingleChildScrollView(
+            scrollDirection: Axis.horizontal,
+            child: Row(
+              children: [
+                _severityChip(
+                  label: s.allSeverities,
+                  value: 'all',
+                  selected: selectedSeverity == 'all',
+                  color: AppColors.primary,
+                  onTap: () => cubit.setSeverityFilter('all'),
+                ),
+                _severityChip(
+                  label: s.critical,
+                  value: 'critical',
+                  selected: selectedSeverity == 'critical',
+                  color: AppColors.redError,
+                  onTap: () => cubit.setSeverityFilter('critical'),
+                ),
+                _severityChip(
+                  label: s.medium,
+                  value: 'medium',
+                  selected: selectedSeverity == 'medium',
+                  color: Colors.orange,
+                  onTap: () => cubit.setSeverityFilter('medium'),
+                ),
+                _severityChip(
+                  label: s.low,
+                  value: 'low',
+                  selected: selectedSeverity == 'low',
+                  color: AppColors.success,
+                  onTap: () => cubit.setSeverityFilter('low'),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+
+  Widget _severityChip({
+    required String label,
+    required String value,
+    required bool selected,
+    required Color color,
+    required VoidCallback onTap,
+  }) {
+    return Padding(
+      padding: EdgeInsetsDirectional.only(end: 8.w),
+      child: ChoiceChip(
+        label: Text(label, style: TextStyle(fontSize: 12.sp)),
+        selected: selected,
+        selectedColor: color.withValues(alpha: 0.2),
+        onSelected: (_) => onTap(),
       ),
     );
   }
@@ -205,7 +308,10 @@ class _MyReportsView extends StatelessWidget {
 
     // Color & progress value based on status
     final Color statusColor = isCompleted ? AppColors.success : Colors.orange;
-    final double progressValue = isCompleted ? 1.0 : 0.5;
+    final double progressValue = isCompleted
+        ? 1.0
+        : (report.status.trim() == 'تحت التصليح' ? 0.66 : 0.33);
+    final hasImageUrl = report.imageUrl.trim().isNotEmpty;
 
     final String descriptionText = report.description.isNotEmpty
         ? report.description
@@ -244,12 +350,12 @@ class _MyReportsView extends StatelessWidget {
             SizedBox(height: 8.h),
 
             // ── Title ──
-            AppText.h2(report.displayTitle, color: onSurface),
+            AppText.h2(report.localizedTitle(s.isEnglish), color: onSurface),
             SizedBox(height: 4.h),
 
             // ── Ticket number ──
             AppText.x3(
-              report.ticketNumber,
+              report.localizedTicketNumber(s.isEnglish),
               color: AppColors.primary,
               fullWidth: false,
             ),
@@ -261,22 +367,33 @@ class _MyReportsView extends StatelessWidget {
               children: [
                 ClipRRect(
                   borderRadius: BorderRadius.circular(8.r),
-                  child: Image.network(
-                    report.imageUrl,
-                    width: 120.w,
-                    height: 60.h,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => Container(
-                      width: 120.w,
-                      height: 60.h,
-                      color: theme.dividerColor.withValues(alpha: 0.2),
-                      child: Icon(
-                        Icons.image_not_supported,
-                        color: onSurface.withValues(alpha: 0.5),
-                        size: 28.r,
-                      ),
-                    ),
-                  ),
+                  child: hasImageUrl
+                      ? Image.network(
+                          report.imageUrl,
+                          width: 120.w,
+                          height: 60.h,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) => Container(
+                            width: 120.w,
+                            height: 60.h,
+                            color: theme.dividerColor.withValues(alpha: 0.2),
+                            child: Icon(
+                              Icons.image_not_supported,
+                              color: onSurface.withValues(alpha: 0.5),
+                              size: 28.r,
+                            ),
+                          ),
+                        )
+                      : Container(
+                          width: 120.w,
+                          height: 60.h,
+                          color: theme.dividerColor.withValues(alpha: 0.2),
+                          child: Icon(
+                            Icons.image_not_supported,
+                            color: onSurface.withValues(alpha: 0.5),
+                            size: 28.r,
+                          ),
+                        ),
                 ),
                 SizedBox(width: 12.w),
                 Expanded(
@@ -299,7 +416,7 @@ class _MyReportsView extends StatelessWidget {
             mainAxisAlignment: MainAxisAlignment.end,
             children: [
               Text(
-                report.status,
+                report.localizedStatus(s.isEnglish),
                 style: AppTextStyles.x2().copyWith(
                   color: statusColor,
                   fontWeight: FontWeight.bold,

@@ -36,4 +36,12 @@ class ReportsCubit extends Cubit<ReportsState> {
   void setFilter(int index) {
     emit(state.copyWith(selectedFilterIndex: index));
   }
+
+  void setSearchQuery(String query) {
+    emit(state.copyWith(searchQuery: query));
+  }
+
+  void setSeverityFilter(String severity) {
+    emit(state.copyWith(selectedSeverity: severity.trim().toLowerCase()));
+  }
 }
