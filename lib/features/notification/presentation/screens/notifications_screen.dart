@@ -42,7 +42,12 @@ class NotificationsScreen extends StatelessWidget {
                         child: Column(
                           mainAxisSize: MainAxisSize.min,
                           children: [
-                            Text(message, style: AppTextStyles.x1()),
+                            Text(
+                              message,
+                              style: AppTextStyles.x1(
+                                color: Theme.of(context).colorScheme.onSurface,
+                              ),
+                            ),
                             SizedBox(height: 12.h),
                             ElevatedButton(
                               onPressed: () => context
@@ -194,7 +199,10 @@ class NotificationsScreen extends StatelessWidget {
                 item.text,
                 style: AppTextStyles.x2(
                   color: item.isRead
-                      ? AppColors.h2
+                      ? Theme.of(context)
+                          .colorScheme
+                          .onSurface
+                          .withValues(alpha: 0.6)
                       : Theme.of(context).colorScheme.onSurface,
                 ).copyWith(
                   height: 1.5,

@@ -12,6 +12,8 @@ class HomeState {
   final String userName;
   final String userAddress;
   final String? userPhotoUrl;
+  final bool isVerified;
+  final int unreadNotificationsCount;
   final bool isRefreshing;
   final String? reportsError;
 
@@ -23,6 +25,8 @@ class HomeState {
     this.userName = '',
     this.userAddress = '',
     this.userPhotoUrl,
+    this.isVerified = false,
+    this.unreadNotificationsCount = 0,
     this.isRefreshing = false,
     this.reportsError,
   });
@@ -36,6 +40,8 @@ class HomeState {
     String? userAddress,
     String? userPhotoUrl,
     bool clearUserPhotoUrl = false,
+    bool? isVerified,
+    int? unreadNotificationsCount,
     bool? isRefreshing,
     String? reportsError,
     bool clearReportsError = false,
@@ -49,6 +55,9 @@ class HomeState {
       userAddress: userAddress ?? this.userAddress,
       userPhotoUrl:
           clearUserPhotoUrl ? null : (userPhotoUrl ?? this.userPhotoUrl),
+      isVerified: isVerified ?? this.isVerified,
+      unreadNotificationsCount:
+          unreadNotificationsCount ?? this.unreadNotificationsCount,
       isRefreshing: isRefreshing ?? this.isRefreshing,
       reportsError: clearReportsError ? null : (reportsError ?? this.reportsError),
     );

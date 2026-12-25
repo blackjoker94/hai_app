@@ -1,6 +1,7 @@
 import 'package:hai_app/core/network/api_result.dart';
 import 'package:hai_app/core/network/errors/failure.dart';
 import 'package:hai_app/core/services/notification_service.dart';
+import 'package:hai_app/core/services/report_status_watcher_service.dart';
 import 'package:hai_app/features/home/data/models/report_model.dart';
 import 'package:hai_app/features/notification/domain/entity/notification_item.dart';
 import 'package:hai_app/features/notification/domain/repo/notifications_repository.dart';
@@ -13,13 +14,16 @@ class NotificationsRepoImpl implements NotificationsRepository {
 
   final PostsRemoteDataSource _postsDataSource;
   final LocalNotificationService _localNotifications;
+  final ReportStatusWatcherService? _statusWatcher;
   final Box? _box;
 
   NotificationsRepoImpl(
     this._postsDataSource,
     this._localNotifications, {
     Box? box,
-  }) : _box = box ?? (Hive.isBoxOpen('cached') ? Hive.box('cached') : null);
+    ReportStatusWatcherService? statusWatcher,
+  })  : _statusWatcher = statusWatcher,
+        _box = box ?? (Hive.isBoxOpen('cached') ? Hive.box('cached') : null);
 
   @override
   Future<ApiResult<List<NotificationItem>>> fetchNotifications() async {
@@ -39,16 +43,17 @@ class NotificationsRepoImpl implements NotificationsRepository {
 
       final items = <NotificationItem>[];
       final updatedStatuses = <String, String>{...seenStatuses};
+      final pendingAlerts = <(String, String)>[];
 
       for (final report in reports) {
         final notifId = '${report.id}_${report.status}';
         final previousStatus = seenStatuses[report.id];
 
         if (previousStatus != null && previousStatus != report.status) {
-          await _localNotifications.showNotification(
-            title: 'تحديث حالة البلاغ',
-            body: '${report.displayTitle}: ${report.status}',
-          );
+          pendingAlerts.add((
+            'تحديث حالة البلاغ',
+            '${report.displayTitle}: ${report.status}',
+          ));
         }
 
         updatedStatuses[report.id] = report.status;
@@ -65,6 +70,13 @@ class NotificationsRepoImpl implements NotificationsRepository {
       }
 
       await _box?.put(_seenStatusesKey, updatedStatuses);
+      _statusWatcher?.refreshUnreadCount(items.map((e) => e.id).toList());
+      for (final alert in pendingAlerts) {
+        await _localNotifications.showNotification(
+          title: alert.$1,
+          body: alert.$2,
+        );
+      }
       return ApiSuccess(items);
     } on Failure catch (f) {
       return ApiFailure(f);
@@ -79,8 +91,13 @@ class NotificationsRepoImpl implements NotificationsRepository {
     final readIds = readRaw is List
         ? readRaw.map((e) => e.toString()).toSet()
         : <String>{};
-    readIds.add(id);
+    final added = readIds.add(id);
+    if (!added) return;
     await _box?.put(_readIdsKey, readIds.toList());
+    final currentUnread = _statusWatcher?.unreadCount.value ?? 0;
+    if (currentUnread > 0) {
+      _statusWatcher?.unreadCount.value = currentUnread - 1;
+    }
   }
 
   @override
@@ -91,6 +108,7 @@ class NotificationsRepoImpl implements NotificationsRepository {
         : <String>{};
     readIds.addAll(ids);
     await _box?.put(_readIdsKey, readIds.toList());
+    _statusWatcher?.clearUnreadCount();
   }
 
   String _buildMessage(Report report) {

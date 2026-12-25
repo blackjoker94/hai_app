@@ -13,6 +13,7 @@ import 'package:hai_app/core/styling/app_padding.dart';
 import 'package:hai_app/core/styling/app_text.dart';
 import 'package:hai_app/core/styling/app_text_styles.dart';
 import 'package:hai_app/core/widgets/user_avatar.dart';
+import 'package:hai_app/core/widgets/verified_badge.dart';
 import 'package:hai_app/features/home/data/models/city_news.dart';
 import 'package:hai_app/features/home/data/models/hero_progress.dart';
 import 'package:hai_app/features/home/presentation/cubit/home_cubit.dart';
@@ -97,9 +98,19 @@ class HomeScreen extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                AppText.h2(
-                  '${s.welcome} ${state.userName}',
-                  fullWidth: false,
+                Row(
+                  children: [
+                    Flexible(
+                      child: AppText.h2(
+                        '${s.welcome} ${state.userName}',
+                        fullWidth: false,
+                      ),
+                    ),
+                    if (state.isVerified) ...[
+                      SizedBox(width: 6.w),
+                      const VerifiedBadge(size: 18),
+                    ],
+                  ],
                 ),
                 AppText.x2(
                   state.userAddress,
@@ -110,8 +121,10 @@ class HomeScreen extends StatelessWidget {
             ),
           ),
           GestureDetector(
-            onTap: () {
-              Navigator.pushNamed(context, RouteNames.notifications);
+            onTap: () async {
+              await Navigator.pushNamed(context, RouteNames.issueMap);
+              if (!context.mounted) return;
+              context.read<HomeCubit>().loadHomeData(isRefresh: true);
             },
             child: Container(
               width: 36.w,
@@ -131,14 +144,84 @@ class HomeScreen extends StatelessWidget {
                   ),
                 ],
               ),
-              child: SvgPicture.asset(
-                AppImages.notifications,
-                fit: BoxFit.scaleDown,
-                colorFilter: ColorFilter.mode(
-                  theme.colorScheme.onSurface,
-                  BlendMode.srcIn,
-                ),
+              child: Icon(
+                Icons.map_outlined,
+                size: 20.r,
+                color: theme.colorScheme.onSurface,
               ),
+            ),
+          ),
+          SizedBox(width: 8.w),
+          GestureDetector(
+            onTap: () {
+              Navigator.pushNamed(context, RouteNames.notifications);
+            },
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                Container(
+                  width: 36.w,
+                  height: 36.h,
+                  decoration: BoxDecoration(
+                    color: theme.cardColor,
+                    border: Border.all(
+                      color: theme.dividerColor.withValues(alpha: 0.2),
+                      width: 2,
+                    ),
+                    borderRadius: BorderRadius.circular(12),
+                    boxShadow: [
+                      BoxShadow(
+                        color: Colors.black.withValues(alpha: 0.05),
+                        blurRadius: 6,
+                        offset: const Offset(0, 2),
+                      ),
+                    ],
+                  ),
+                  child: SvgPicture.asset(
+                    AppImages.notifications,
+                    fit: BoxFit.scaleDown,
+                    colorFilter: ColorFilter.mode(
+                      theme.colorScheme.onSurface,
+                      BlendMode.srcIn,
+                    ),
+                  ),
+                ),
+                if (state.unreadNotificationsCount > 0)
+                  PositionedDirectional(
+                    top: -4,
+                    end: -4,
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 5,
+                        vertical: 2,
+                      ),
+                      constraints: const BoxConstraints(
+                        minWidth: 18,
+                        minHeight: 18,
+                      ),
+                      decoration: BoxDecoration(
+                        color: AppColors.redError,
+                        borderRadius: BorderRadius.circular(10),
+                        border: Border.all(
+                          color: theme.scaffoldBackgroundColor,
+                          width: 1.5,
+                        ),
+                      ),
+                      alignment: Alignment.center,
+                      child: Text(
+                        state.unreadNotificationsCount > 9
+                            ? '9+'
+                            : '${state.unreadNotificationsCount}',
+                        style: const TextStyle(
+                          color: Colors.white,
+                          fontSize: 10,
+                          fontWeight: FontWeight.bold,
+                          height: 1,
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
             ),
           ),
         ],
@@ -211,7 +294,7 @@ class HomeScreen extends StatelessWidget {
                       SizedBox(height: 8.h),
                       AppText.x1(
                         s.isEnglish
-                            ? 'Rank: ${hero.currentRank}'
+                            ? 'Rank: ${HeroProgress.localizedRank(hero.currentRank, isEnglish: true)}'
                             : 'الحالة الحالية: ${hero.currentRank}',
                         color: AppColors.primary,
                         fullWidth: false,
@@ -233,10 +316,10 @@ class HomeScreen extends StatelessWidget {
                           child: AppText.x1(
                             hero.pointsToNextRank == 0
                                 ? (s.isEnglish
-                                    ? 'Top rank reached: ${hero.currentRank}'
+                                    ? 'Top rank reached: ${HeroProgress.localizedRank(hero.currentRank, isEnglish: true)}'
                                     : 'وصلت لأعلى رتبة: ${hero.currentRank}')
                                 : (s.isEnglish
-                                    ? '${hero.pointsToNextRank} pts left\nto reach ${hero.nextRank}'
+                                    ? '${hero.pointsToNextRank} pts left\nto reach ${HeroProgress.localizedRank(hero.nextRank, isEnglish: true)}'
                                     : 'أنت على بعد ${hero.pointsToNextRank} \nنقطة لتصبح ${hero.nextRank}'),
                             color: AppColors.primary,
                             fullWidth: false,
@@ -486,9 +569,9 @@ class HomeScreen extends StatelessWidget {
             ...state.reports.map(
               (report) => _buildReportCard(
                 context: context,
-                title: report.displayTitle,
-                subtitle: report.status,
-                description: report.ticketNumber,
+                title: report.localizedTitle(s.isEnglish),
+                subtitle: report.localizedStatus(s.isEnglish),
+                description: report.localizedTicketNumber(s.isEnglish),
                 onTap: () => Navigator.pushNamed(
                   context,
                   RouteNames.reportDetails,
@@ -609,9 +692,7 @@ class HomeScreen extends StatelessWidget {
                 final news = newsList[index];
                 return _buildCityNewsCard(
                   context: context,
-                  title: news.title,
-                  description: news.description,
-                  imageUrl: news.imageUrl,
+                  news: news,
                 );
               },
             ),
@@ -623,112 +704,173 @@ class HomeScreen extends StatelessWidget {
 
   Widget _buildCityNewsCard({
     required BuildContext context,
-    required String title,
-    required String description,
-    required String imageUrl,
+    required CityNews news,
   }) {
     final s = AppStrings.of(context);
     final theme = Theme.of(context);
     final onSurface = theme.colorScheme.onSurface;
 
-    return Container(
-      width: 250.w,
-      margin: EdgeInsetsDirectional.only(end: 16),
-      decoration: BoxDecoration(
-        color: theme.cardColor,
-        borderRadius: BorderRadius.circular(12),
-        border: Border.all(
-          color: theme.dividerColor.withValues(alpha: 0.15),
-          width: 2,
-        ),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.05),
-            blurRadius: 6,
-            offset: const Offset(0, 2),
+    return GestureDetector(
+      onTap: () => _showCityNewsDetailsSheet(context, news),
+      child: Container(
+        width: 250.w,
+        margin: const EdgeInsetsDirectional.only(end: 16),
+        decoration: BoxDecoration(
+          color: theme.cardColor,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: theme.dividerColor.withValues(alpha: 0.15),
+            width: 2,
           ),
-        ],
-      ),
-      child: Row(
-        crossAxisAlignment: CrossAxisAlignment.start,
-        children: [
-          ClipRRect(
-            borderRadius: const BorderRadiusDirectional.only(
-              topStart: Radius.circular(10),
-              bottomStart: Radius.circular(10),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.05),
+              blurRadius: 6,
+              offset: const Offset(0, 2),
             ),
-            child: imageUrl.startsWith('http')
-                ? Image.network(
-                    imageUrl,
-                    width: 108.w,
-                    height: double.infinity,
-                    fit: BoxFit.cover,
-                    errorBuilder: (_, __, ___) => Image.asset(
-                      AppImages.cityImage,
+          ],
+        ),
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            ClipRRect(
+              borderRadius: const BorderRadiusDirectional.only(
+                topStart: Radius.circular(10),
+                bottomStart: Radius.circular(10),
+              ),
+              child: news.imageUrl.startsWith('http')
+                  ? Image.network(
+                      news.imageUrl,
+                      width: 108.w,
+                      height: double.infinity,
+                      fit: BoxFit.cover,
+                      errorBuilder: (_, __, ___) => Image.asset(
+                        AppImages.cityImage,
+                        width: 108.w,
+                        height: double.infinity,
+                        fit: BoxFit.cover,
+                      ),
+                    )
+                  : Image.asset(
+                      news.imageUrl,
                       width: 108.w,
                       height: double.infinity,
                       fit: BoxFit.cover,
                     ),
-                  )
-                : Image.asset(
-                    imageUrl,
-                    width: 108.w,
-                    height: double.infinity,
-                    fit: BoxFit.cover,
-                  ),
-          ),
-          SizedBox(width: 8.w),
-          Expanded(
-            child: Padding(
-              padding: AppPadding.verticalPadding(8),
-              child: Column(
-                crossAxisAlignment: CrossAxisAlignment.start,
-                mainAxisAlignment: MainAxisAlignment.start,
-                children: [
-                  AppText.x1(title, fullWidth: false),
-                  SizedBox(height: 4.h),
-                  Expanded(
-                    child: Text(
-                      description,
-                      style: AppTextStyles.x2(
-                        color: onSurface.withValues(alpha: 0.72),
-                      ),
-                      maxLines: 3,
-                      overflow: TextOverflow.ellipsis,
-                    ),
-                  ),
-                  SizedBox(height: 8.h),
-                  Container(
-                    width: 104.w,
-                    height: 25.h,
-                    decoration: BoxDecoration(
-                      color: theme.scaffoldBackgroundColor,
-                      borderRadius: BorderRadius.circular(8),
-                      border: Border.all(
-                        color: theme.dividerColor.withValues(alpha: 0.15),
-                        width: 2,
-                      ),
-                      boxShadow: [
-                        BoxShadow(
-                          color: Colors.black.withValues(alpha: 0.1),
-                          blurRadius: 6,
-                          offset: const Offset(0, 2),
+            ),
+            SizedBox(width: 8.w),
+            Expanded(
+              child: Padding(
+                padding: AppPadding.verticalPadding(8),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  mainAxisAlignment: MainAxisAlignment.start,
+                  children: [
+                    AppText.x1(news.title, fullWidth: false),
+                    SizedBox(height: 4.h),
+                    Expanded(
+                      child: Text(
+                        news.description,
+                        style: AppTextStyles.x2(
+                          color: onSurface.withValues(alpha: 0.72),
                         ),
-                      ],
-                    ),
-                    child: Center(
-                      child: AppText.x1(
-                        s.isEnglish ? 'Read more' : 'قراءه المزيد',
-                        color: AppColors.primary,
-                        fullWidth: false,
+                        maxLines: 3,
+                        overflow: TextOverflow.ellipsis,
                       ),
                     ),
-                  ),
-                ],
+                    SizedBox(height: 8.h),
+                    Container(
+                      width: 104.w,
+                      height: 25.h,
+                      decoration: BoxDecoration(
+                        color: theme.scaffoldBackgroundColor,
+                        borderRadius: BorderRadius.circular(8),
+                        border: Border.all(
+                          color: theme.dividerColor.withValues(alpha: 0.15),
+                          width: 2,
+                        ),
+                        boxShadow: [
+                          BoxShadow(
+                            color: Colors.black.withValues(alpha: 0.1),
+                            blurRadius: 6,
+                            offset: const Offset(0, 2),
+                          ),
+                        ],
+                      ),
+                      child: Center(
+                        child: AppText.x1(
+                          s.isEnglish ? 'Read more' : 'قراءه المزيد',
+                          color: AppColors.primary,
+                          fullWidth: false,
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
               ),
             ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  void _showCityNewsDetailsSheet(BuildContext context, CityNews news) {
+    final theme = Theme.of(context);
+    final onSurface = theme.colorScheme.onSurface;
+    showModalBottomSheet<void>(
+      context: context,
+      isScrollControlled: true,
+      shape: const RoundedRectangleBorder(
+        borderRadius: BorderRadius.vertical(top: Radius.circular(20)),
+      ),
+      builder: (sheetCtx) => SafeArea(
+        child: Padding(
+          padding: EdgeInsets.all(20.w),
+          child: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                ClipRRect(
+                  borderRadius: BorderRadius.circular(14.r),
+                  child: news.imageUrl.startsWith('http')
+                      ? Image.network(
+                          news.imageUrl,
+                          width: double.infinity,
+                          height: 180.h,
+                          fit: BoxFit.cover,
+                          errorBuilder: (_, __, ___) => Image.asset(
+                            AppImages.cityImage,
+                            width: double.infinity,
+                            height: 180.h,
+                            fit: BoxFit.cover,
+                          ),
+                        )
+                      : Image.asset(
+                          news.imageUrl,
+                          width: double.infinity,
+                          height: 180.h,
+                          fit: BoxFit.cover,
+                        ),
+                ),
+                SizedBox(height: 16.h),
+                Text(
+                  news.title,
+                  style: AppTextStyles.h2(color: onSurface)
+                      .copyWith(fontWeight: FontWeight.bold),
+                ),
+                SizedBox(height: 10.h),
+                Text(
+                  news.description,
+                  style: AppTextStyles.x1(
+                    color: onSurface.withValues(alpha: 0.8),
+                  ).copyWith(height: 1.5),
+                ),
+              ],
+            ),
           ),
-        ],
+        ),
       ),
     );
   }

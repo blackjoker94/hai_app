@@ -34,6 +34,8 @@ class NotificationsCubit extends Cubit<NotificationsState> {
   }
 
   Future<void> markItemAsRead(String notificationId) async {
+    final index = _notifications.indexWhere((n) => n.id == notificationId);
+    if (index == -1 || _notifications[index].isRead) return;
     _notifications = _notifications.map((n) {
       if (n.id == notificationId) {
         return n.copyWith(isRead: true);

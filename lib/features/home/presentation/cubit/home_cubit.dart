@@ -2,6 +2,7 @@ import 'package:cloud_firestore/cloud_firestore.dart';
 import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_secure_storage/flutter_secure_storage.dart';
 import 'package:hai_app/core/services/firebase_auth_service.dart';
+import 'package:hai_app/core/services/report_status_watcher_service.dart';
 import 'package:hai_app/core/styling/app_images.dart';
 import 'package:hai_app/features/home/data/models/city_news.dart';
 import 'package:hai_app/features/home/data/models/hero_progress.dart';
@@ -16,14 +17,37 @@ class HomeCubit extends Cubit<HomeState> {
   final PostsRemoteDataSource _postsDataSource;
   final FirebaseFirestore _firestore;
   final FirebaseAuthService _authService;
+  final ReportStatusWatcherService? _statusWatcher;
 
   HomeCubit(
     this._storage,
     this._postsDataSource,
     this._firestore,
-    this._authService,
-  ) : super(const HomeState()) {
+    this._authService, {
+    ReportStatusWatcherService? statusWatcher,
+  })  : _statusWatcher = statusWatcher,
+        super(
+          HomeState(
+            unreadNotificationsCount: statusWatcher?.unreadCount.value ?? 0,
+          ),
+        ) {
+    _statusWatcher?.unreadCount.addListener(_onUnreadChanged);
     loadHomeData();
+  }
+
+  void _onUnreadChanged() {
+    if (isClosed) return;
+    emit(
+      state.copyWith(
+        unreadNotificationsCount: _statusWatcher?.unreadCount.value ?? 0,
+      ),
+    );
+  }
+
+  @override
+  Future<void> close() {
+    _statusWatcher?.unreadCount.removeListener(_onUnreadChanged);
+    return super.close();
   }
 
   Future<void> loadHomeData({bool isRefresh = false}) async {
@@ -39,6 +63,8 @@ class HomeCubit extends Cubit<HomeState> {
       var pointsStr = await _storage.read(key: 'user_points') ?? '0';
       var points = int.tryParse(pointsStr) ?? 0;
       var userPhotoUrl = (await _storage.read(key: 'user_photo_url'))?.trim();
+      var isVerified = (await _storage.read(key: 'is_verified')) == 'true';
+      final localVerified = isVerified;
       if (userPhotoUrl != null && userPhotoUrl.isEmpty) {
         userPhotoUrl = null;
       }
@@ -54,12 +80,27 @@ class HomeCubit extends Cubit<HomeState> {
             points = (data['points'] as num?)?.toInt() ?? points;
             userName = data['name'] as String? ?? userName;
             userAddress = data['address'] as String? ?? userAddress;
+            var remoteVerified = data['isVerified'] as bool? ?? false;
+            if (localVerified && !remoteVerified) {
+              try {
+                await _firestore.collection('users').doc(uid).update({
+                  'isVerified': true,
+                  'updatedAt': FieldValue.serverTimestamp(),
+                });
+                remoteVerified = true;
+              } catch (_) {}
+            }
+            isVerified = remoteVerified || localVerified;
             final rawPhoto = (data['photoUrl'] as String?)?.trim();
             userPhotoUrl =
                 (rawPhoto != null && rawPhoto.isNotEmpty) ? rawPhoto : null;
             await _storage.write(key: 'user_points', value: points.toString());
             await _storage.write(key: 'user_name', value: userName);
             await _storage.write(key: 'user_address', value: userAddress);
+            await _storage.write(
+              key: 'is_verified',
+              value: isVerified.toString(),
+            );
             if (userPhotoUrl != null) {
               await _storage.write(key: 'user_photo_url', value: userPhotoUrl);
             } else {
@@ -75,6 +116,7 @@ class HomeCubit extends Cubit<HomeState> {
                   'points': points < 0 ? 0 : points,
                   'rank': HeroProgress.fromPoints(points).currentRank,
                   'photoUrl': userPhotoUrl ?? '',
+                  'isVerified': remoteVerified,
                   'updatedAt': FieldValue.serverTimestamp(),
                 },
                 SetOptions(merge: true),
@@ -144,6 +186,9 @@ class HomeCubit extends Cubit<HomeState> {
         userAddress: userAddress,
         userPhotoUrl: userPhotoUrl,
         clearUserPhotoUrl: userPhotoUrl == null,
+        isVerified: isVerified,
+        unreadNotificationsCount: _statusWatcher?.unreadCount.value ??
+            state.unreadNotificationsCount,
         isRefreshing: false,
         reportsError: reportsError,
         clearReportsError: reportsError == null,
