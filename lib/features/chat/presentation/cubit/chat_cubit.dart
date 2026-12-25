@@ -12,16 +12,27 @@ class ChatCubit extends Cubit<ChatState> {
   final String? _apiKeyOverride;
   final Duration _requestTimeout;
 
-  String get _apiKey =>
-      _apiKeyOverride ??
-      (dotenv.isInitialized ? (dotenv.env['GROQ_API_KEY'] ?? '') : '');
+  String get _apiKey {
+    if (_apiKeyOverride != null) return _apiKeyOverride;
+    if (!dotenv.isInitialized) return '';
+    final primary = (dotenv.env['GROQ_API_KEY'] ?? '').trim();
+    if (primary.isNotEmpty) return primary;
+    return (dotenv.env['GROQ_API_KEY2'] ?? '').trim();
+  }
+
+  String get _backupApiKey {
+    if (_apiKeyOverride != null || !dotenv.isInitialized) return '';
+    return (dotenv.env['GROQ_API_KEY2'] ?? '').trim();
+  }
 
   static const _groqEndpoint =
       'https://api.groq.com/openai/v1/chat/completions';
   static const _defaultModel = 'openai/gpt-oss-120b';
-  late final String _model = dotenv.isInitialized
-      ? (dotenv.env['GROQ_MODEL'] ?? _defaultModel)
-      : _defaultModel;
+  late final String _model = () {
+    if (!dotenv.isInitialized) return _defaultModel;
+    final configured = (dotenv.env['GROQ_MODEL'] ?? '').trim();
+    return configured.isNotEmpty ? configured : _defaultModel;
+  }();
 
   static const _systemPrompt =
       'أنت مساعد ذكي "حي" متخصص في نظام البلاغات الذكية للمشاكل المجتمعية في مصر. '
@@ -143,25 +154,18 @@ class ChatCubit extends Cubit<ChatState> {
   }
 
   Future<String> _callGroq() async {
-    if (_apiKey.trim().isEmpty) {
+    final key = _apiKey;
+    if (key.trim().isEmpty) {
       throw Exception('Missing GROQ_API_KEY');
     }
 
-    final response = await _httpClient
-        .post(
-          Uri.parse(_groqEndpoint),
-          headers: {
-            'Content-Type': 'application/json',
-            'Authorization': 'Bearer $_apiKey',
-          },
-          body: jsonEncode({
-            'model': _model,
-            'messages': _conversationHistory,
-            'max_tokens': 300,
-            'temperature': 0.7,
-          }),
-        )
-        .timeout(_requestTimeout);
+    var response = await _postGroq(key);
+    final backupKey = _backupApiKey;
+    if ((response.statusCode == 429 || response.statusCode == 401) &&
+        backupKey.isNotEmpty &&
+        backupKey != key) {
+      response = await _postGroq(backupKey);
+    }
 
     if (response.statusCode == 200) {
       final data = jsonDecode(utf8.decode(response.bodyBytes));
@@ -186,6 +190,24 @@ class ChatCubit extends Cubit<ChatState> {
       debugPrint("🔴 Groq HTTP ${response.statusCode}: ${response.body}");
       throw Exception('Groq API error ${response.statusCode}');
     }
+  }
+
+  Future<http.Response> _postGroq(String apiKey) {
+    return _httpClient
+        .post(
+          Uri.parse(_groqEndpoint),
+          headers: {
+            'Content-Type': 'application/json',
+            'Authorization': 'Bearer $apiKey',
+          },
+          body: jsonEncode({
+            'model': _model,
+            'messages': _conversationHistory,
+            'max_tokens': 300,
+            'temperature': 0.7,
+          }),
+        )
+        .timeout(_requestTimeout);
   }
 
   @override

@@ -12,8 +12,35 @@ class CameraService with WidgetsBindingObserver {
   CameraLensDirection _desiredLens = CameraLensDirection.back;
   bool _resumedReinitPending = false;
   bool _observerRegistered = false;
+  Future<void>? _initFuture;
+  VoidCallback? onControllerChanged;
 
   Future<void> initialize({
+    CameraLensDirection lens = CameraLensDirection.back,
+    ResolutionPreset preset = ResolutionPreset.medium,
+    bool enableAudio = false,
+    ImageFormatGroup format = ImageFormatGroup.yuv420,
+  }) async {
+    if (_initFuture != null) {
+      await _initFuture;
+      return;
+    }
+
+    final future = _doInitialize(
+      lens: lens,
+      preset: preset,
+      enableAudio: enableAudio,
+      format: format,
+    );
+    _initFuture = future;
+    try {
+      await future;
+    } finally {
+      _initFuture = null;
+    }
+  }
+
+  Future<void> _doInitialize({
     CameraLensDirection lens = CameraLensDirection.back,
     ResolutionPreset preset = ResolutionPreset.medium,
     bool enableAudio = false,
@@ -45,6 +72,7 @@ class CameraService with WidgetsBindingObserver {
 
       await controller.initialize();
       _controller = controller;
+      onControllerChanged?.call();
     // ignore: unused_catch_clause
     } on CameraException catch (e) {
       // Common reasons: permission denied, camera in use by another app, etc.
@@ -114,6 +142,7 @@ class CameraService with WidgetsBindingObserver {
   }
 
   Future<void> dispose() async {
+    onControllerChanged = null;
     if (_observerRegistered) {
       WidgetsBinding.instance.removeObserver(this);
       _observerRegistered = false;
@@ -130,6 +159,9 @@ class CameraService with WidgetsBindingObserver {
       await c?.dispose();
     } catch (_) {
       // ignore
+    }
+    if (c != null) {
+      onControllerChanged?.call();
     }
   }
 }

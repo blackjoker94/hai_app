@@ -11,12 +11,24 @@ class CloudinaryService {
 
   CloudinaryService(this._network);
 
-  String get _cloudName => dotenv.env['CLOUDINARY_CLOUD_NAME'] ?? 'kf03vky3';
-  String get _uploadPreset => dotenv.env['CLOUDINARY_UPLOAD_PRESET'] ?? 'hai_preset';
+  String get _cloudName {
+    final value = dotenv.isInitialized
+        ? dotenv.env['CLOUDINARY_CLOUD_NAME']?.trim()
+        : null;
+    return (value != null && value.isNotEmpty) ? value : 'kf03vky3';
+  }
+
+  String get _uploadPreset {
+    final value = dotenv.isInitialized
+        ? dotenv.env['CLOUDINARY_UPLOAD_PRESET']?.trim()
+        : null;
+    return (value != null && value.isNotEmpty) ? value : 'hai_preset';
+  }
 
   Future<String> uploadImage(File file) async {
     try {
-      final fileName = file.path.split(Platform.pathSeparator).last;
+      final segments = file.uri.pathSegments;
+      final fileName = segments.isNotEmpty ? segments.last : 'image.jpg';
       final formData = FormData.fromMap({
         'file': await MultipartFile.fromFile(file.path, filename: fileName),
         'upload_preset': _uploadPreset,

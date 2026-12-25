@@ -9,6 +9,7 @@ class OfflineReportDraft {
   final String severity;
   final String department;
   final Map<String, dynamic>? aiFeedback;
+  final String? ownerUid;
   final DateTime createdAt;
 
   const OfflineReportDraft({
@@ -22,6 +23,7 @@ class OfflineReportDraft {
     required this.severity,
     required this.department,
     this.aiFeedback,
+    this.ownerUid,
     required this.createdAt,
   });
 
@@ -37,6 +39,7 @@ class OfflineReportDraft {
       'severity': severity,
       'department': department,
       'aiFeedback': aiFeedback,
+      if (ownerUid != null) 'ownerUid': ownerUid,
       'createdAt': createdAt.toIso8601String(),
     };
   }
@@ -58,6 +61,7 @@ class OfflineReportDraft {
               feedbackRaw.map((k, v) => MapEntry(k.toString(), v)),
             )
           : null,
+      ownerUid: map['ownerUid'] as String?,
       createdAt:
           DateTime.tryParse(map['createdAt'] as String? ?? '') ?? DateTime.now(),
     );

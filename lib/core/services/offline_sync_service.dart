@@ -3,6 +3,7 @@ import 'dart:io';
 
 import 'package:connectivity_plus/connectivity_plus.dart';
 import 'package:hai_app/core/services/connectivity_service.dart';
+import 'package:hai_app/core/services/firebase_auth_service.dart';
 import 'package:hai_app/core/services/notification_service.dart';
 import 'package:hai_app/features/post/data/local/offline_report_queue.dart';
 import 'package:hai_app/features/post/data/repo/post_repo.dart';
@@ -12,16 +13,19 @@ class OfflineSyncService {
   final OfflineReportQueue _queue;
   final PostRepo _postRepo;
   final LocalNotificationService _notifications;
+  final FirebaseAuthService? _authService;
 
   StreamSubscription<List<ConnectivityResult>>? _subscription;
+  StreamSubscription<dynamic>? _authSubscription;
   bool _isSyncing = false;
 
   OfflineSyncService(
     this._connectivity,
     this._queue,
     this._postRepo,
-    this._notifications,
-  );
+    this._notifications, [
+    this._authService,
+  ]);
 
   void startListening() {
     _subscription ??= _connectivity.onConnectionChange.listen((results) {
@@ -30,11 +34,19 @@ class OfflineSyncService {
         syncPendingReports();
       }
     });
+    _authSubscription ??= _authService?.authStateChanges.listen((user) {
+      if (user != null) {
+        syncPendingReports();
+      }
+    });
     syncPendingReports();
   }
 
   Future<int> syncPendingReports() async {
     if (_isSyncing) return 0;
+    if (_authService != null && !_authService.isLoggedIn) return 0;
+    final currentUid = _authService?.currentUserId;
+
     final pending = _queue.getPending();
     if (pending.isEmpty) return 0;
 
@@ -45,6 +57,11 @@ class OfflineSyncService {
     int syncedCount = 0;
     try {
       for (final draft in pending) {
+        if (draft.ownerUid != null &&
+            currentUid != null &&
+            draft.ownerUid != currentUid) {
+          continue;
+        }
         final file = File(draft.imagePath);
         if (!await file.exists()) {
           await _queue.remove(draft);
@@ -85,5 +102,7 @@ class OfflineSyncService {
   Future<void> dispose() async {
     await _subscription?.cancel();
     _subscription = null;
+    await _authSubscription?.cancel();
+    _authSubscription = null;
   }
 }

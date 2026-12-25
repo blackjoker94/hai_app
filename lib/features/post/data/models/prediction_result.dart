@@ -34,6 +34,22 @@ class PredictionResult {
     }
   }
 
+  String get englishLabel {
+    switch (label.toLowerCase()) {
+      case 'flood':
+        return 'Flooding';
+      case 'road':
+        return 'Road Damage';
+      case 'trash':
+        return 'Trash';
+      default:
+        return label;
+    }
+  }
+
+  String localizedLabel(bool isEnglish) =>
+      isEnglish ? englishLabel : arabicLabel;
+
   String get confidencePercent =>
       '${(confidence * 100).toStringAsFixed(1)}%';
 }

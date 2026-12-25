@@ -29,12 +29,14 @@ Failure mapFirebaseException(FirebaseException e) {
 }
 
 Failure mapDioException(DioException e) {
-  debugPrint("🔴 mapDioException called");
-  debugPrint("🔴 Exception Type: ${e.type}");
-  debugPrint("🔴 Exception Message: ${e.message}");
-  debugPrint("🔴 Exception Error: ${e.error}");
-  debugPrint("🔴 Response Status: ${e.response?.statusCode}");
-  debugPrint("🔴 Response Data: ${e.response?.data}");
+  if (kDebugMode) {
+    debugPrint("🔴 mapDioException called");
+    debugPrint("🔴 Exception Type: ${e.type}");
+    debugPrint("🔴 Exception Message: ${e.message}");
+    debugPrint("🔴 Exception Error: ${e.error}");
+    debugPrint("🔴 Response Status: ${e.response?.statusCode}");
+    debugPrint("🔴 Response Data: ${e.response?.data}");
+  }
   
   switch (e.type) {
     case DioExceptionType.connectionTimeout:

@@ -137,6 +137,7 @@ class PostRepo {
       // 4. Fetch authoritative points from Firestore to prevent drift
       final userDoc = await userRef.get();
       final actualPoints = (userDoc.data()?['points'] as num?)?.toInt() ?? 25;
+      final photoUrl = (userDoc.data()?['photoUrl'] as String?)?.trim();
 
       // 5. Update cached points in secure storage & best-effort leaderboard sync
       await _storage.write(key: 'user_points', value: actualPoints.toString());
@@ -144,6 +145,7 @@ class PostRepo {
         userId: userId,
         name: safeCreatorName,
         points: actualPoints,
+        photoUrl: photoUrl,
       );
 
       return PostModel(
@@ -249,11 +251,13 @@ class PostRepo {
       final updatedDoc = await userRef.get();
       final actualPoints =
           (updatedDoc.data()?['points'] as num?)?.toInt() ?? nextPoints;
+      final photoUrl = (updatedDoc.data()?['photoUrl'] as String?)?.trim();
       await _storage.write(key: 'user_points', value: actualPoints.toString());
       await _syncLeaderboard(
         userId: userId,
         name: _clamp(userName.trim().isEmpty ? 'مواطن' : userName.trim(), 100),
         points: actualPoints,
+        photoUrl: photoUrl,
       );
       return actualPoints;
     } on FirebaseException catch (e) {
@@ -271,6 +275,7 @@ class PostRepo {
     required String userId,
     required String name,
     required int points,
+    String? photoUrl,
   }) async {
     try {
       await _firestore.collection('leaderboard').doc(userId).set(
@@ -278,6 +283,7 @@ class PostRepo {
           'name': name,
           'points': points,
           'rank': HeroProgress.fromPoints(points).currentRank,
+          'photoUrl': photoUrl ?? '',
           'updatedAt': FieldValue.serverTimestamp(),
         },
         SetOptions(merge: true),

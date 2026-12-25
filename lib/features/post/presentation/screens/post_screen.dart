@@ -33,11 +33,30 @@ class _PostView extends StatefulWidget {
   State<_PostView> createState() => _PostViewState();
 }
 
-class _PostViewState extends State<_PostView> {
+class _PostViewState extends State<_PostView> with WidgetsBindingObserver {
   final TextEditingController _descriptionController = TextEditingController();
+  bool _waitingForLocationSettings = false;
+  bool _isLocationDialogOpen = false;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed &&
+        _waitingForLocationSettings &&
+        mounted) {
+      _waitingForLocationSettings = false;
+      context.read<PostCubit>().checkLocationOnEntry();
+    }
+  }
 
   @override
   void dispose() {
+    WidgetsBinding.instance.removeObserver(this);
     _descriptionController.dispose();
     super.dispose();
   }
@@ -249,8 +268,8 @@ class _PostViewState extends State<_PostView> {
                                   SizedBox(width: 4.w),
                                   Text(
                                     prediction.isManualOverride
-                                        ? prediction.arabicLabel
-                                        : '${prediction.arabicLabel} · ${prediction.confidencePercent}',
+                                        ? prediction.localizedLabel(s.isEnglish)
+                                        : '${prediction.localizedLabel(s.isEnglish)} · ${prediction.confidencePercent}',
                                     style: const TextStyle(
                                       color: Colors.white,
                                       fontSize: 12,
@@ -460,37 +479,49 @@ class _PostViewState extends State<_PostView> {
   }
 
   void _showLocationDialog(BuildContext context, LocationBlockReason reason) {
+    if (_isLocationDialogOpen) return;
+    _isLocationDialogOpen = true;
+    final s = AppStrings.of(context);
     final isPermanent =
         reason == LocationBlockReason.permissionPermanentlyDenied;
     final isServiceOff = reason == LocationBlockReason.serviceOff;
 
-    showDialog(
+    showDialog<void>(
       context: context,
       barrierDismissible: false,
-      builder: (_) => AlertDialog(
+      builder: (dialogCtx) => AlertDialog(
         shape:
             RoundedRectangleBorder(borderRadius: BorderRadius.circular(16.r)),
         title: Row(
           children: [
             const Icon(Icons.location_off, color: Colors.red),
             SizedBox(width: 8.w),
-            const Text('الموقع مطلوب'),
+            Text(s.isEnglish ? 'Location Required' : 'الموقع مطلوب'),
           ],
         ),
         content: Text(
           isServiceOff
-              ? 'يرجى تفعيل خدمة GPS من إعدادات الجهاز للمتابعة.'
+              ? (s.isEnglish
+                  ? 'Please enable GPS in device settings to continue.'
+                  : 'يرجى تفعيل خدمة GPS من إعدادات الجهاز للمتابعة.')
               : isPermanent
-                  ? 'تم رفض الإذن بشكل دائم. يرجى تفعيله من إعدادات التطبيق.'
-                  : 'هذه الشاشة تحتاج إلى إذن الموقع للمتابعة.',
+                  ? (s.isEnglish
+                      ? 'Location permission is permanently denied. Please enable it in app settings.'
+                      : 'تم رفض الإذن بشكل دائم. يرجى تفعيله من إعدادات التطبيق.')
+                  : (s.isEnglish
+                      ? 'This screen requires location permission to continue.'
+                      : 'هذه الشاشة تحتاج إلى إذن الموقع للمتابعة.'),
         ),
         actions: [
           TextButton(
             onPressed: () {
-              Navigator.pop(context);
-              Navigator.pop(context);
+              Navigator.of(dialogCtx).pop();
+              Navigator.of(context).pop();
             },
-            child: const Text('رجوع', style: TextStyle(color: Colors.grey)),
+            child: Text(
+              s.isEnglish ? 'Back' : 'رجوع',
+              style: const TextStyle(color: Colors.grey),
+            ),
           ),
           ElevatedButton(
             style: ElevatedButton.styleFrom(
@@ -500,27 +531,30 @@ class _PostViewState extends State<_PostView> {
               ),
             ),
             onPressed: () async {
-              Navigator.pop(context);
+              _waitingForLocationSettings = true;
+              Navigator.of(dialogCtx).pop();
               if (isServiceOff) {
                 await Geolocator.openLocationSettings();
               } else {
                 await Geolocator.openAppSettings();
               }
-              if (context.mounted) {
-                context.read<PostCubit>().checkLocationOnEntry();
-              }
             },
             child: Text(
-              isServiceOff ? 'فتح الإعدادات' : 'فتح إعدادات التطبيق',
+              isServiceOff
+                  ? (s.isEnglish ? 'Open Settings' : 'فتح الإعدادات')
+                  : (s.isEnglish ? 'Open App Settings' : 'فتح إعدادات التطبيق'),
               style: const TextStyle(color: Colors.white),
             ),
           ),
         ],
       ),
-    );
+    ).whenComplete(() {
+      _isLocationDialogOpen = false;
+    });
   }
 
   void _showImageSourceSheet(BuildContext context, PostCubit cubit) {
+    final s = AppStrings.of(context);
     showModalBottomSheet(
       context: context,
       shape: const RoundedRectangleBorder(
@@ -533,7 +567,7 @@ class _PostViewState extends State<_PostView> {
             ListTile(
               leading:
                   const Icon(Icons.photo_library, color: AppColors.primary),
-              title: const Text('اختر من المعرض'),
+              title: Text(s.chooseFromGallery),
               onTap: () {
                 Navigator.pop(context);
                 cubit.pickImage(fromCamera: false);
@@ -541,7 +575,7 @@ class _PostViewState extends State<_PostView> {
             ),
             ListTile(
               leading: const Icon(Icons.camera_alt, color: AppColors.primary),
-              title: const Text('التقط صورة'),
+              title: Text(s.takePhoto),
               onTap: () {
                 Navigator.pop(context);
                 cubit.pickImage(fromCamera: true);
@@ -620,7 +654,7 @@ class _DuplicateBanner extends StatelessWidget {
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
           Text(
-            '${s.duplicateFound} (${duplicate.distanceMeters.round()}m · ${duplicate.upvotes} تأكيد)',
+            '${s.duplicateFound} (${duplicate.distanceMeters.round()}m · ${s.isEnglish ? '${duplicate.upvotes} confirmations' : '${duplicate.upvotes} تأكيد'})',
             style: TextStyle(
               fontWeight: FontWeight.bold,
               fontSize: 13.sp,

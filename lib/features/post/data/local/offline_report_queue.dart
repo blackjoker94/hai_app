@@ -1,15 +1,21 @@
 import 'dart:io';
 
 import 'package:hai_app/core/services/file_service.dart';
+import 'package:hai_app/core/services/firebase_auth_service.dart';
 import 'package:hai_app/features/post/data/local/offline_report_draft.dart';
 import 'package:hive_flutter/hive_flutter.dart';
 
 class OfflineReportQueue {
   final FileService _fileService;
   final Box? _box;
+  final FirebaseAuthService? _authService;
 
-  OfflineReportQueue(this._fileService, {Box? box})
-      : _box = box ??
+  OfflineReportQueue(
+    this._fileService, {
+    Box? box,
+    FirebaseAuthService? authService,
+  })  : _authService = authService,
+        _box = box ??
             (Hive.isBoxOpen('offline_reports')
                 ? Hive.box('offline_reports')
                 : null);
@@ -64,6 +70,7 @@ class OfflineReportQueue {
       severity: severity,
       department: department,
       aiFeedback: aiFeedback,
+      ownerUid: _authService?.currentUserId,
       createdAt: DateTime.now(),
     );
 

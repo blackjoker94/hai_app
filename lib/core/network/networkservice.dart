@@ -18,7 +18,7 @@ class NetworkService {
     if (kDebugMode) {
       dio.interceptors.addAll([
         PrettyDioLogger(
-          requestHeader: true,
+          requestHeader: false,
           requestBody: true,
           responseBody: true,
           responseHeader: false,
