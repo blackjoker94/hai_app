@@ -9,6 +9,7 @@ import {
   serializeReportForNavigation,
   translateReportTitle,
 } from '../utils/reportUtils';
+import CityIssueMap from '../components/CityIssueMap';
 import './home.css';
 
 const Home = () => {
@@ -19,6 +20,7 @@ const Home = () => {
   });
 
   const [urgentReports, setUrgentReports] = useState([]);
+  const [activeIssues, setActiveIssues] = useState([]);
   const [leaders, setLeaders] = useState([]);
   const [reportsInSamePoint, setReportsInSamePoint] = useState('');
   const [weeklyChange, setWeeklyChange] = useState({
@@ -136,6 +138,7 @@ const Home = () => {
         setLeaders(calculatedLeaders);
 
         const activePosts = allPosts.filter((p) => !isCompletedStatus(p.status));
+        setActiveIssues(activePosts);
         const locationMap = {};
 
         activePosts.forEach((post) => {
@@ -412,6 +415,16 @@ const Home = () => {
               )}
             </p>
           </div>
+
+          <h3 className="section-title-home">خريطة البلاغات النشطة</h3>
+          <CityIssueMap
+            posts={activeIssues}
+            onSelectReport={(report) =>
+              navigate(`/details/${report._id}`, {
+                state: { report: serializeReportForNavigation(report) },
+              })
+            }
+          />
 
           <div className="section-header-row">
             <h3 className="section-title-home">مديرو المناطق</h3>
