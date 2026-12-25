@@ -11,6 +11,7 @@ service cloud.firestore {
     // Document ID: {userId} (matches Firebase Auth UID)
     // Fields:
     //   - isAdmin: bool (required on app registration, false for citizens, immutable by non-admins)
+    //   - isVerified: bool (optional; false on citizen create; owner update unchanged or false -> true)
     //   - name: string (non-empty, <= 100 chars)
     //   - nationalId: string (<= 30 chars)
     //   - address: string (<= 300 chars)
@@ -43,6 +44,8 @@ service cloud.firestore {
     //   - severity: string (optional, in ['low', 'medium', 'critical'])
     //   - department: string (optional, <= 100 chars)
     //   - afterImageUrl: string (optional, <= 2048 chars)
+    //   - assignedEmployeeId: string (optional, <= 128 chars; admin-only on update)
+    //   - assignedEmployeeName: string (optional, <= 100 chars; admin-only on update)
     //   - upvotes: int (optional, >= 0)
     //   - aiFeedback: map (optional, keys only ['aiPredictedLabel', 'aiConfidence', 'userSelectedLabel', 'wasCorrected'])
     //   - status: string (required on create == 'قيد المراجعه'; admin updates in ['قيد المراجعه', 'تحت التصليح', 'تم التصليح']; immutable by creator)
@@ -58,6 +61,7 @@ service cloud.firestore {
     //   - points: int (required, >= 0; owner create/update synced with users/{userId}.points or unchanged)
     //   - rank: string (optional, <= 50 chars)
     //   - photoUrl: string or null (optional, <= 2048 chars)
+    //   - isVerified: bool (optional; owner create/update synced with users/{userId}.isVerified or unchanged)
     //   - updatedAt: timestamp (optional)
     //
     // Collection: active_issues
@@ -131,6 +135,7 @@ service cloud.firestore {
 
     function isValidUser(data) {
       return (!('isAdmin' in data) || data.isAdmin is bool) &&
+             (!('isVerified' in data) || data.isVerified is bool) &&
              (!('points' in data) || (data.points is int && data.points >= 0)) &&
              (!('name' in data) || (data.name is string && data.name.size() > 0 && data.name.size() <= 100)) &&
              (!('nationalId' in data) || (data.nationalId is string && data.nationalId.size() <= 30)) &&
@@ -191,6 +196,8 @@ service cloud.firestore {
              (!('severity' in data) || isValidSeverity(data.severity)) &&
              (!('department' in data) || (data.department is string && data.department.size() <= 100)) &&
              (!('afterImageUrl' in data) || (data.afterImageUrl is string && data.afterImageUrl.size() <= 2048)) &&
+             (!('assignedEmployeeId' in data) || (data.assignedEmployeeId is string && data.assignedEmployeeId.size() <= 128)) &&
+             (!('assignedEmployeeName' in data) || (data.assignedEmployeeName is string && data.assignedEmployeeName.size() <= 100)) &&
              (!('upvotes' in data) || (data.upvotes is int && data.upvotes >= 0)) &&
              (!('aiFeedback' in data) || isValidAiFeedback(data.aiFeedback)) &&
              (!('status' in data) || (data.status is string && data.status.size() <= 50)) &&
@@ -199,12 +206,13 @@ service cloud.firestore {
     }
 
     function isValidLeaderboardEntry(data) {
-      return hasOnlyAllowedFields(['name', 'points', 'rank', 'photoUrl', 'updatedAt']) &&
+      return hasOnlyAllowedFields(['name', 'points', 'rank', 'photoUrl', 'isVerified', 'updatedAt']) &&
              hasRequiredFields(['name', 'points']) &&
              data.name is string && data.name.size() > 0 && data.name.size() <= 100 &&
              data.points is int && data.points >= 0 &&
              (!('rank' in data) || (data.rank is string && data.rank.size() <= 50)) &&
              (!('photoUrl' in data) || data.photoUrl == null || (data.photoUrl is string && data.photoUrl.size() <= 2048)) &&
+             (!('isVerified' in data) || data.isVerified is bool) &&
              (!('updatedAt' in data) || data.updatedAt is timestamp);
     }
 
@@ -236,15 +244,16 @@ service cloud.firestore {
       // User can read their own profile; admins can read any user profile
       allow read: if isAuthenticated() && (request.auth.uid == userId || isAdmin());
 
-      // User can create their own doc during registration/login (points must start at 0, isAdmin must be false)
+      // User can create their own doc during registration/login (points must start at 0, isAdmin must be false, isVerified must be false)
       allow create: if isOwner(userId) &&
-                       hasOnlyAllowedFields(['isAdmin', 'name', 'nationalId', 'address', 'email', 'points', 'photoUrl', 'createdAt']) &&
+                       hasOnlyAllowedFields(['isAdmin', 'isVerified', 'name', 'nationalId', 'address', 'email', 'points', 'photoUrl', 'createdAt']) &&
                        isValidUser(request.resource.data) &&
                        (
                          (request.resource.data.get('isAdmin', false) == false &&
                           request.resource.data.get('points', 0) == 0) ||
                          isAdmin()
-                       );
+                       ) &&
+                       (request.resource.data.get('isVerified', false) == false || isAdmin());
 
       // User can update their own profile:
       // 1. Cannot self-promote to admin or change createdAt
@@ -259,11 +268,16 @@ service cloud.firestore {
           request.auth.uid == userId &&
           isValidUser(request.resource.data) &&
           areImmutableFieldsUnchanged(['createdAt', 'isAdmin']) &&
-          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['name', 'nationalId', 'address', 'email', 'points', 'photoUrl', 'updatedAt']) &&
+          request.resource.data.diff(resource.data).affectedKeys().hasOnly(['isVerified', 'name', 'nationalId', 'address', 'email', 'points', 'photoUrl', 'updatedAt']) &&
           (!('name' in resource.data) || 'name' in request.resource.data) &&
           (!('email' in resource.data) || 'email' in request.resource.data) &&
           (!('points' in resource.data) || 'points' in request.resource.data) &&
           request.resource.data.get('isAdmin', false) == resource.data.get('isAdmin', false) &&
+          (
+            request.resource.data.get('isVerified', false) == resource.data.get('isVerified', false) ||
+            (resource.data.get('isVerified', false) == false &&
+             request.resource.data.get('isVerified', false) == true)
+          ) &&
           (
             request.resource.data.get('points', 0) == resource.data.get('points', 0) ||
             request.resource.data.get('points', 0) == resource.data.get('points', 0) + 25 ||
@@ -352,7 +366,7 @@ service cloud.firestore {
       // Any authenticated user can read leaderboard entries
       allow read: if isAuthenticated();
 
-      // Admin or owner can create their own leaderboard entry; owner points must match users/{userId}.points (or 0 if absent)
+      // Admin or owner can create their own leaderboard entry; owner points and optional isVerified must match users/{userId} (or 0 / false if absent)
       allow create: if (isAdmin() && isValidLeaderboardEntry(request.resource.data)) || (
         isOwner(userId) &&
         isValidLeaderboardEntry(request.resource.data) &&
@@ -361,10 +375,17 @@ service cloud.firestore {
            request.resource.data.points == get(/databases/$(database)/documents/users/$(userId)).data.get('points', 0)) ||
           (!exists(/databases/$(database)/documents/users/$(userId)) &&
            request.resource.data.points == 0)
+        ) &&
+        (
+          !('isVerified' in request.resource.data) ||
+          (exists(/databases/$(database)/documents/users/$(userId)) &&
+           request.resource.data.isVerified == get(/databases/$(database)/documents/users/$(userId)).data.get('isVerified', false)) ||
+          (!exists(/databases/$(database)/documents/users/$(userId)) &&
+           request.resource.data.isVerified == false)
         )
       );
 
-      // Admin or owner can update leaderboard entry; owner points must stay unchanged or match users/{userId}.points
+      // Admin or owner can update leaderboard entry; owner points and optional isVerified must stay unchanged or match users/{userId}
       allow update: if (isAdmin() && isValidLeaderboardEntry(request.resource.data)) || (
         isOwner(userId) &&
         isValidLeaderboardEntry(request.resource.data) &&
@@ -372,6 +393,12 @@ service cloud.firestore {
           request.resource.data.points == resource.data.points ||
           (exists(/databases/$(database)/documents/users/$(userId)) &&
            request.resource.data.points == get(/databases/$(database)/documents/users/$(userId)).data.get('points', 0))
+        ) &&
+        (
+          !('isVerified' in request.resource.data) ||
+          request.resource.data.isVerified == resource.data.get('isVerified', false) ||
+          (exists(/databases/$(database)/documents/users/$(userId)) &&
+           request.resource.data.isVerified == get(/databases/$(database)/documents/users/$(userId)).data.get('isVerified', false))
         )
       );
 
