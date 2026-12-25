@@ -23,7 +23,20 @@ class _SelfieCameraScreenState extends State<SelfieCameraScreen> {
   @override
   void initState() {
     super.initState();
+    _cameraService.onControllerChanged = _handleCameraChanged;
     _initializeCamera();
+  }
+
+  void _handleCameraChanged() {
+    if (!mounted) return;
+    final hasController = _cameraService.controller?.value.isInitialized == true;
+    setState(() => _isCameraInitialized = hasController);
+    if (hasController &&
+        context.read<FaceVerificationCubit>().state
+            is! FaceVerificationPhotoCaptured &&
+        _cameraService.controller?.value.isStreamingImages != true) {
+      _startStream();
+    }
   }
 
   Future<void> _initializeCamera() async {
@@ -83,7 +96,12 @@ class _SelfieCameraScreenState extends State<SelfieCameraScreen> {
     await _stopStream();
 
     try {
-      final XFile photo = await _cameraService.controller!.takePicture();
+      final XFile? photo = await _cameraService.takePicture();
+      if (photo == null) {
+        _startStream();
+        if (mounted) cubit.onRetake();
+        return;
+      }
       debugPrint('[SelfieCameraScreen] 📸 Saved to: ${photo.path}');
 
       if (mounted) cubit.onPhotoCaptured(photo);

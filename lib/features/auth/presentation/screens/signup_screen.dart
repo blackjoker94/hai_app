@@ -62,6 +62,8 @@ class _SignupScreenState extends State<SignupScreen> {
             },
             builder: (context, state) {
               final cubit = context.read<AuthCubit>();
+              final isDark = Theme.of(context).brightness == Brightness.dark;
+              final fieldBg = isDark ? const Color(0xFF2A2A2A) : Colors.white;
 
               return SingleChildScrollView(
                 child: Padding(
@@ -76,10 +78,16 @@ class _SignupScreenState extends State<SignupScreen> {
                       Container(
                         width: 343.w,
                         decoration: BoxDecoration(
-                          color: Colors.white,
+                          color: isDark ? Theme.of(context).cardColor : Colors.white,
                           borderRadius: BorderRadius.circular(16.r),
-                          border:
-                              Border.all(color: Colors.grey.shade300, width: 1),
+                          border: Border.all(
+                            color: isDark
+                                ? Theme.of(context)
+                                    .dividerColor
+                                    .withValues(alpha: 0.2)
+                                : Colors.grey.shade300,
+                            width: 1,
+                          ),
                           boxShadow: [
                             BoxShadow(
                               color: Colors.black.withValues(alpha: 0.08),
@@ -111,7 +119,7 @@ class _SignupScreenState extends State<SignupScreen> {
                                 hintText: 'الاسم',
                                 controller: nameController,
                                 keyboardType: TextInputType.name,
-                              ).copyWith(backgroundColor: Colors.white),
+                              ).copyWith(backgroundColor: fieldBg),
                               SizedBox(height: 12.h),
 
                               /// National ID
@@ -122,7 +130,7 @@ class _SignupScreenState extends State<SignupScreen> {
                                 hintText: 'الرقم القومي',
                                 controller: nationalIdController,
                                 keyboardType: TextInputType.number,
-                              ).copyWith(backgroundColor: Colors.white),
+                              ).copyWith(backgroundColor: fieldBg),
                               SizedBox(height: 12.h),
 
                               /// Address
@@ -132,7 +140,7 @@ class _SignupScreenState extends State<SignupScreen> {
                               AppTextfield(
                                 hintText: 'العنوان',
                                 controller: addressController,
-                              ).copyWith(backgroundColor: Colors.white),
+                              ).copyWith(backgroundColor: fieldBg),
                               SizedBox(height: 12.h),
 
                               /// Email
@@ -142,7 +150,7 @@ class _SignupScreenState extends State<SignupScreen> {
                                 hintText: 'البريد الإلكتروني',
                                 controller: emailController,
                                 keyboardType: TextInputType.emailAddress,
-                              ).copyWith(backgroundColor: Colors.white),
+                              ).copyWith(backgroundColor: fieldBg),
                               SizedBox(height: 12.h),
 
                               /// Password
@@ -152,7 +160,7 @@ class _SignupScreenState extends State<SignupScreen> {
                                 hintText: 'كلمة المرور',
                                 controller: passwordController,
                                 obscureText: true,
-                              ).copyWith(backgroundColor: Colors.white),
+                              ).copyWith(backgroundColor: fieldBg),
                             ],
                           ),
                         ),

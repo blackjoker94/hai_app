@@ -9,6 +9,7 @@ class AuthButton extends StatelessWidget {
   final String? svgAsset;
   final VoidCallback? onTap;
   final Color? btnColor;
+  final Color? textColor;
 
   const AuthButton({
     super.key,
@@ -16,21 +17,34 @@ class AuthButton extends StatelessWidget {
     this.svgAsset,
     required this.onTap,
     this.btnColor = const Color(0xFFE4E4E4),
+    this.textColor,
   });
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final effectiveBtnColor = (btnColor == AppColors.card && isDark)
+        ? Theme.of(context).cardColor
+        : (btnColor ?? const Color(0xFFE4E4E4));
+    final isDarkBtn = effectiveBtnColor == AppColors.primary ||
+        ThemeData.estimateBrightnessForColor(effectiveBtnColor) ==
+            Brightness.dark;
+    final effectiveTextColor =
+        textColor ?? (isDarkBtn ? Colors.white : AppColors.x2);
+
     return GestureDetector(
       onTap: onTap,
       child: Container(
         width: 343.w,
         height: 52.h,
         decoration: BoxDecoration(
-          color: btnColor,
+          color: effectiveBtnColor,
           borderRadius: BorderRadius.circular(12.r),
 
           border: Border.all(
-            color: Colors.grey.shade300,
+            color: isDark
+                ? Theme.of(context).dividerColor.withValues(alpha: 0.2)
+                : Colors.grey.shade300,
             width: 1,
           ),
           boxShadow: [
@@ -52,7 +66,7 @@ class AuthButton extends StatelessWidget {
             Text(
               text,
               style: AppTextStyles.x2(
-                color: AppColors.x2,
+                color: effectiveTextColor,
               ).copyWith(
                 fontWeight: FontWeight.w700,
               ),

@@ -24,7 +24,9 @@ class WelcomeBoard extends StatelessWidget {
             SizedBox(height: 16.h),
             AppText.x1(
               'سجّل الدخول لمتابعة بلاغاتك، وتتبع حالة الإصلاحات لحظة بلحظة، وساهم في تحسين حيّك',
-              color: AppColors.h2,
+              color: Theme.of(context).brightness == Brightness.dark
+                  ? Colors.white70
+                  : AppColors.h2,
             ),
             SizedBox(height: 211.h),
             // 2.1 Login Button

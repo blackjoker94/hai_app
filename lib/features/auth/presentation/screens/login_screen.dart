@@ -3,6 +3,7 @@ import 'package:flutter_bloc/flutter_bloc.dart';
 import 'package:flutter_screenutil/flutter_screenutil.dart';
 import 'package:hai_app/core/di/injection.dart';
 import 'package:hai_app/core/helpers/route_names.dart';
+import 'package:hai_app/core/l10n/app_strings.dart';
 import 'package:hai_app/core/styling/app_colors.dart';
 import 'package:hai_app/core/styling/app_images.dart';
 import 'package:hai_app/core/styling/app_padding.dart';
@@ -10,8 +11,8 @@ import 'package:hai_app/core/styling/app_text.dart';
 import 'package:hai_app/features/auth/presentation/cubits/auth_cubit/auth_cubit.dart';
 import 'package:hai_app/features/auth/presentation/cubits/auth_cubit/auth_state.dart';
 import 'package:hai_app/features/auth/presentation/widgets/app_textfield.dart';
-import 'package:hai_app/features/auth/presentation/widgets/auth_button.dart';
 import 'package:hai_app/features/welcomeboard/presentation/widgets/app_button.dart';
+import 'package:hive_flutter/hive_flutter.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -21,8 +22,36 @@ class LoginScreen extends StatefulWidget {
 }
 
 class _LoginScreenState extends State<LoginScreen> {
+  static const _rememberMeKey = 'remember_me';
+  static const _rememberedEmailKey = 'remembered_email';
+
   final emailController = TextEditingController();
   final passwordController = TextEditingController();
+  bool _rememberMe = false;
+
+  @override
+  void initState() {
+    super.initState();
+    if (Hive.isBoxOpen('cached')) {
+      final box = Hive.box('cached');
+      _rememberMe = box.get(_rememberMeKey) as bool? ?? false;
+      if (_rememberMe) {
+        final savedEmail = box.get(_rememberedEmailKey) as String? ?? '';
+        emailController.text = savedEmail;
+      }
+    }
+  }
+
+  Future<void> _persistRememberMe() async {
+    if (!Hive.isBoxOpen('cached')) return;
+    final box = Hive.box('cached');
+    await box.put(_rememberMeKey, _rememberMe);
+    if (_rememberMe) {
+      await box.put(_rememberedEmailKey, emailController.text.trim());
+    } else {
+      await box.delete(_rememberedEmailKey);
+    }
+  }
 
   @override
   void dispose() {
@@ -33,12 +62,15 @@ class _LoginScreenState extends State<LoginScreen> {
 
   @override
   Widget build(BuildContext context) {
+    final s = AppStrings.of(context);
     return BlocProvider(
       create: (_) => getIt<AuthCubit>(),
       child: Scaffold(
         body: BlocConsumer<AuthCubit, AuthState>(
-          listener: (context, state) {
+          listener: (context, state) async {
             if (state is LoginSuccess) {
+              await _persistRememberMe();
+              if (!context.mounted) return;
               Navigator.pushNamedAndRemoveUntil(
                 context,
                 RouteNames.homeRoot,
@@ -84,7 +116,9 @@ class _LoginScreenState extends State<LoginScreen> {
 
                     AppText.x1(
                       'سجّل الدخول لمتابعة بلاغاتك، وتتبع حالة الإصلاحات لحظة بلحظة، وساهم في تحسين حيّك',
-                      color: AppColors.h2,
+                      color: Theme.of(context).brightness == Brightness.dark
+                          ? Colors.white70
+                          : AppColors.h2,
                     ),
 
                     SizedBox(height: 90.h),
@@ -147,20 +181,22 @@ class _LoginScreenState extends State<LoginScreen> {
                           mainAxisSize: MainAxisSize.min,
                           children: [
                             Checkbox(
-                              value: false,
+                              value: _rememberMe,
                               activeColor: AppColors.primary,
                               side: const BorderSide(
                                 width: 1.3,
                                 color: AppColors.x3,
                               ),
                               visualDensity: VisualDensity.compact,
-                              onChanged: (value) {},
+                              onChanged: (value) {
+                                setState(() => _rememberMe = value ?? false);
+                              },
                               shape: RoundedRectangleBorder(
                                 borderRadius: BorderRadius.circular(4),
                               ),
                             ),
                             AppText.x3(
-                              'تذكرني',
+                              s.rememberMe,
                               fullWidth: false,
                             ),
                           ],
@@ -168,7 +204,7 @@ class _LoginScreenState extends State<LoginScreen> {
                         GestureDetector(
                           onTap: () => _showForgotPasswordDialog(context, cubit),
                           child: AppText.x2(
-                            'هل نسيت كلمه المرور',
+                            s.forgotPassword,
                             color: AppColors.primary,
                             fontWeight: FontWeight.w500,
                             fullWidth: false,
@@ -177,52 +213,7 @@ class _LoginScreenState extends State<LoginScreen> {
                       ],
                     ),
 
-                    SizedBox(height: 28.h),
-
-                    Row(
-                      children: [
-                        const Expanded(
-                          child: Divider(
-                            color: AppColors.x2,
-                            thickness: 2,
-                            indent: 24,
-                            endIndent: 4,
-                          ),
-                        ),
-                        AppText.x2(
-                          'Or',
-                          color: AppColors.x3,
-                          fontWeight: FontWeight.w500,
-                          fullWidth: false,
-                        ),
-                        const Expanded(
-                          child: Divider(
-                            color: AppColors.x2,
-                            thickness: 2,
-                            indent: 4,
-                            endIndent: 24,
-                          ),
-                        ),
-                      ],
-                    ),
-
-                    SizedBox(height: 28.h),
-
-                    AuthButton(
-                      text: 'تسجيل الدخول بواسطة جوجل',
-                      svgAsset: AppImages.googleLogo,
-                      onTap: () {},
-                    ),
-
-                    SizedBox(height: 20.h),
-
-                    AuthButton(
-                      text: 'تسجيل الدخول بواسطة ابل',
-                      svgAsset: AppImages.appleLogo,
-                      onTap: () {},
-                    ),
-
-                    SizedBox(height: 22.h),
+                    SizedBox(height: 36.h),
 
                     Row(
                       mainAxisAlignment: MainAxisAlignment.center,

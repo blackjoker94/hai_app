@@ -15,28 +15,46 @@ import 'package:hai_app/core/services/face_detection_service.dart';
 // Failure model
 // ─────────────────────────────────────────────────────────────────────────────
 
+enum FaceVerificationFailureType {
+  noFace,
+  multipleFaces,
+  idNotProcessed,
+  cameraUnavailable,
+  error,
+}
+
 class FaceVerificationFailure {
   final String message;
-  const FaceVerificationFailure._(this.message);
+  final FaceVerificationFailureType type;
+
+  const FaceVerificationFailure._(this.message, this.type);
 
   factory FaceVerificationFailure.noFace() =>
-      const FaceVerificationFailure._('لم يتم اكتشاف وجه');
+      const FaceVerificationFailure._(
+        'لم يتم اكتشاف وجه',
+        FaceVerificationFailureType.noFace,
+      );
 
   factory FaceVerificationFailure.multipleFaces() =>
       const FaceVerificationFailure._(
         'تم اكتشاف أكثر من وجه، يرجى التأكد من ظهور وجهك فقط',
+        FaceVerificationFailureType.multipleFaces,
       );
 
   factory FaceVerificationFailure.idNotProcessed() =>
       const FaceVerificationFailure._(
         'يرجى معالجة البطاقة أولاً قبل المقارنة',
+        FaceVerificationFailureType.idNotProcessed,
       );
 
   factory FaceVerificationFailure.cameraUnavailable() =>
-      const FaceVerificationFailure._('الكاميرا غير مفعلة');
+      const FaceVerificationFailure._(
+        'الكاميرا غير مفعلة',
+        FaceVerificationFailureType.cameraUnavailable,
+      );
 
   factory FaceVerificationFailure.error(String msg) =>
-      FaceVerificationFailure._(msg);
+      FaceVerificationFailure._(msg, FaceVerificationFailureType.error);
 }
 
 // ─────────────────────────────────────────────────────────────────────────────

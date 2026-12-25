@@ -25,6 +25,8 @@ class _FakeCameraImage implements CameraImage {
 class _FakeFaceVerificationRepository implements FaceVerificationRepository {
   Completer<(FaceVerificationFailure?, DetectedFace?)>? nextDetectCompleter;
   bool shouldThrowOnDetect = false;
+  FaceVerificationFailure? failureToReturn;
+  FaceVerificationFailure? idCardFailureToReturn;
 
   @override
   Future<(FaceVerificationFailure?, DetectedFace?)> detectLiveFace(
@@ -35,6 +37,9 @@ class _FakeFaceVerificationRepository implements FaceVerificationRepository {
     }
     if (nextDetectCompleter != null) {
       return nextDetectCompleter!.future;
+    }
+    if (failureToReturn != null) {
+      return (failureToReturn, null);
     }
     return (
       null,
@@ -47,6 +52,9 @@ class _FakeFaceVerificationRepository implements FaceVerificationRepository {
 
   @override
   Future<(FaceVerificationFailure?, bool)> processIdCard(File idCardFile) async {
+    if (idCardFailureToReturn != null) {
+      return (idCardFailureToReturn, false);
+    }
     return (null, true);
   }
 
@@ -100,6 +108,48 @@ void main() {
       await cubit.onCameraFrame(_FakeCameraImage());
 
       expect(cubit.state, isA<FaceVerificationFaceDetected>());
+      await cubit.close();
+    });
+
+    test('emits FaceVerificationInitial instead of error when no face is in frame', () async {
+      final repo = _FakeFaceVerificationRepository();
+      final cubit = FaceVerificationCubit(repo);
+
+      await cubit.onCameraFrame(_FakeCameraImage());
+      expect(cubit.state, isA<FaceVerificationFaceDetected>());
+
+      repo.failureToReturn = FaceVerificationFailure.noFace();
+      await Future.delayed(const Duration(milliseconds: 160));
+      await cubit.onCameraFrame(_FakeCameraImage());
+
+      expect(cubit.state, isA<FaceVerificationInitial>());
+      await cubit.close();
+    });
+
+    test('emits FaceVerificationError when multiple faces are detected', () async {
+      final repo = _FakeFaceVerificationRepository()
+        ..failureToReturn = FaceVerificationFailure.multipleFaces();
+      final cubit = FaceVerificationCubit(repo);
+
+      await cubit.onCameraFrame(_FakeCameraImage());
+
+      expect(cubit.state, isA<FaceVerificationError>());
+      await cubit.close();
+    });
+
+    test('tracks isIdReady accurately across failed and successful processIdCard calls', () async {
+      final repo = _FakeFaceVerificationRepository()
+        ..idCardFailureToReturn = FaceVerificationFailure.noFace();
+      final cubit = FaceVerificationCubit(repo);
+
+      await cubit.processIdCard(File('id_card.jpg'));
+      expect(cubit.isIdReady, isFalse);
+      expect(cubit.state, isA<FaceVerificationError>());
+
+      repo.idCardFailureToReturn = null;
+      await cubit.processIdCard(File('id_card.jpg'));
+      expect(cubit.isIdReady, isTrue);
+      expect(cubit.state, isA<FaceVerificationIdReady>());
       await cubit.close();
     });
   });

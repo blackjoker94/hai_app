@@ -29,6 +29,8 @@ class AppTextfield extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDarkBg =
+        ThemeData.estimateBrightnessForColor(backgroundColor) == Brightness.dark;
     return Container(
       decoration: BoxDecoration(
         color: backgroundColor,
@@ -44,13 +46,16 @@ class AppTextfield extends StatelessWidget {
           validator: validator,
           onChanged: onChanged,
           textAlign: TextAlign.right,
-          style: const TextStyle(
+          style: TextStyle(
             fontFamily: 'Tajawal',
+            color: isDarkBg ? Colors.white : AppColors.h1,
           ),
           decoration: InputDecoration(
             border: InputBorder.none,
             hintText: hintText,
-            hintStyle: AppTextStyles.x1(),
+            hintStyle: AppTextStyles.x1(
+              color: isDarkBg ? Colors.white70 : AppColors.x1,
+            ),
             contentPadding: EdgeInsets.symmetric(
               horizontal: 12.w,
               vertical: 12.h,

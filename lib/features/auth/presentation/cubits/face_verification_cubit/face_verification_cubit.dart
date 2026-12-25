@@ -20,6 +20,9 @@ class FaceVerificationCubit extends Cubit<FaceVerificationState> {
   static const int _frameIntervalMs = 150;
   int _lastFrameTimestamp = 0;
   bool _isProcessing = false;
+  bool _isIdReady = false;
+
+  bool get isIdReady => _isIdReady;
 
   FaceVerificationCubit(this._repository) : super(FaceVerificationInitial());
 
@@ -28,6 +31,7 @@ class FaceVerificationCubit extends Cubit<FaceVerificationState> {
   /// Extracts and stores the face embedding from the confirmed ID card image.
   /// Runs as a background task while the user reads the selfie instructions.
   Future<void> processIdCard(File idCardFile) async {
+    _isIdReady = false;
     emit(FaceVerificationIdProcessing());
 
     final (failure, success) = await _repository.processIdCard(idCardFile);
@@ -38,6 +42,7 @@ class FaceVerificationCubit extends Cubit<FaceVerificationState> {
       debugPrint('[FaceVerificationCubit] ❌ ID processing: ${failure.message}');
       emit(FaceVerificationError(failure.message));
     } else if (success == true) {
+      _isIdReady = true;
       debugPrint('[FaceVerificationCubit] ✅ ID embedding ready');
       emit(FaceVerificationIdReady());
     }
@@ -81,8 +86,13 @@ class FaceVerificationCubit extends Cubit<FaceVerificationState> {
       if (isClosed || _isLockedForLiveDetection) return;
 
       if (failure != null) {
+        if (failure.type == FaceVerificationFailureType.noFace) {
+          if (state is! FaceVerificationInitial) {
+            emit(FaceVerificationInitial());
+          }
+          return;
+        }
         debugPrint('[FaceVerificationCubit] ❌ ${failure.message}');
-        // Only emit error for real failures — "no face found" is normal.
         emit(FaceVerificationError(failure.message));
       } else if (face != null) {
         debugPrint(
@@ -153,6 +163,7 @@ class FaceVerificationCubit extends Cubit<FaceVerificationState> {
   Future<void> close() {
     // Always wipe the ID embedding when the flow ends — success, failure,
     // or back-navigation — so it can't bleed into the next session.
+    _isIdReady = false;
     _repository.clearSession();
     return super.close();
   }

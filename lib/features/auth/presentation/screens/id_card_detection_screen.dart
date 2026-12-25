@@ -63,7 +63,7 @@ class _IdCardDetectionScreenState extends State<IdCardDetectionScreen> {
   @override
   Widget build(BuildContext context) {
     return Scaffold(
-      backgroundColor: AppColors.background,
+      backgroundColor: Theme.of(context).scaffoldBackgroundColor,
       body: SafeArea(
         child: Padding(
           padding: AppPadding.symmetricPadding(16, 24),
@@ -158,12 +158,17 @@ class _IdCardDetectionScreenState extends State<IdCardDetectionScreen> {
   }
 
   Widget _buildPlaceholder() {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
-        color: Colors.grey.shade100,
+        color: isDark ? Theme.of(context).cardColor : Colors.grey.shade100,
         borderRadius: BorderRadius.circular(16.r),
-        border: Border.all(color: Colors.grey.shade300),
+        border: Border.all(
+          color: isDark
+              ? Theme.of(context).dividerColor.withValues(alpha: 0.2)
+              : Colors.grey.shade300,
+        ),
       ),
       child: Column(
         mainAxisAlignment: MainAxisAlignment.center,

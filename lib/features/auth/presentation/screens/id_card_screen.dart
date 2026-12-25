@@ -38,7 +38,9 @@ class IdCardScreen extends StatelessWidget {
                   Container(
                     width: double.infinity,
                     decoration: BoxDecoration(
-                      color: AppColors.white,
+                      color: Theme.of(context).brightness == Brightness.dark
+                          ? Theme.of(context).cardColor
+                          : AppColors.white,
                       borderRadius: BorderRadius.circular(16.r),
                       border: const Border(
                         right: BorderSide(color: Color(0xFFDDDDDD), width: 1),
