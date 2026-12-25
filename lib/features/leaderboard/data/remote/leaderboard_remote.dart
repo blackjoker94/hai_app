@@ -28,7 +28,7 @@ class LeaderboardRemoteDataSource {
       'name': name.trim().isEmpty ? 'مواطن' : name.trim(),
       'points': points < 0 ? 0 : points,
       'rank': rank,
-      if (photoUrl != null) 'photoUrl': photoUrl,
+      'photoUrl': photoUrl ?? '',
       'updatedAt': FieldValue.serverTimestamp(),
     }, SetOptions(merge: true));
   }

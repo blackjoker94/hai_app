@@ -23,9 +23,10 @@ class AuthRepo {
   }
 
   Future<User> login(String email, String password) async {
+    final trimmedEmail = email.trim();
     try {
       final credential = await _authService.signInWithEmailAndPassword(
-        email: email,
+        email: trimmedEmail,
         password: password,
       );
 
@@ -42,19 +43,23 @@ class AuthRepo {
         user = User.fromFirestore(data, uid);
       } else {
         // Auto-provision profile for console-created accounts (e.g., admin or testing)
-        final defaultName = (credential.user?.displayName?.isNotEmpty == true)
+        final rawDefaultName = (credential.user?.displayName?.isNotEmpty == true)
             ? credential.user!.displayName!
-            : email.split('@').first;
+            : trimmedEmail.split('@').first;
+        final safeName = _clamp(
+          rawDefaultName.trim().isNotEmpty ? rawDefaultName.trim() : 'مستخدم',
+          100,
+        );
         // Firestore rules deny client self-provisioning with isAdmin: true;
         // admin roles must be assigned server-side.
         const isAdmin = false;
         user = User(
           userId: uid,
           isAdmin: isAdmin,
-          name: defaultName.isNotEmpty ? defaultName : 'مستخدم',
+          name: safeName,
           nationalId: '00000000000000',
           address: 'القاهرة',
-          email: email,
+          email: _clamp(trimmedEmail, 254),
           points: 0,
         );
         await _firestore.collection('users').doc(uid).set({
@@ -81,9 +86,14 @@ class AuthRepo {
     required String address,
     required String nationalId,
   }) async {
+    final trimmedName = _clamp(name.trim(), 100);
+    final trimmedEmail = _clamp(email.trim(), 254);
+    final trimmedAddress = _clamp(address.trim(), 300);
+    final trimmedNationalId = _clamp(nationalId.trim(), 30);
+
     try {
       final credential = await _authService.signUpWithEmailAndPassword(
-        email: email,
+        email: trimmedEmail,
         password: password,
       );
 
@@ -95,10 +105,10 @@ class AuthRepo {
       final user = User(
         userId: uid,
         isAdmin: false,
-        name: name,
-        nationalId: nationalId,
-        address: address,
-        email: email,
+        name: trimmedName,
+        nationalId: trimmedNationalId,
+        address: trimmedAddress,
+        email: trimmedEmail,
         points: 0,
       );
 
@@ -129,13 +139,17 @@ class AuthRepo {
     }
   }
 
+  String _clamp(String value, int maxLen) =>
+      value.length <= maxLen ? value : value.substring(0, maxLen);
+
   Future<void> _syncLeaderboard(User user) async {
     try {
       await _firestore.collection('leaderboard').doc(user.userId).set({
         'name': user.name,
         'points': user.points,
         'rank': HeroProgress.fromPoints(user.points).currentRank,
-        if (user.photoUrl != null) 'photoUrl': user.photoUrl,
+        'photoUrl': user.photoUrl ?? '',
+        'isVerified': user.isVerified,
         'updatedAt': FieldValue.serverTimestamp(),
       }, SetOptions(merge: true));
     } catch (_) {
@@ -178,6 +192,7 @@ class AuthRepo {
     await _storage.write(key: 'user_national_id', value: user.nationalId);
     await _storage.write(key: 'user_points', value: user.points.toString());
     await _storage.write(key: 'is_admin', value: user.isAdmin.toString());
+    await _storage.write(key: 'is_verified', value: user.isVerified.toString());
     if (user.photoUrl != null && user.photoUrl!.isNotEmpty) {
       await _storage.write(key: 'user_photo_url', value: user.photoUrl);
     } else {

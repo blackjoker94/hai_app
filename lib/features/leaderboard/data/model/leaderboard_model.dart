@@ -8,6 +8,7 @@ class LeaderboardModel {
   final int points;
   final String rank;
   final String? photoUrl;
+  final bool isVerified;
 
   const LeaderboardModel({
     required this.userId,
@@ -15,6 +16,7 @@ class LeaderboardModel {
     required this.points,
     required this.rank,
     this.photoUrl,
+    this.isVerified = false,
   });
 
   factory LeaderboardModel.fromFirestore(DocumentSnapshot doc) {
@@ -30,6 +32,7 @@ class LeaderboardModel {
       points: pts,
       rank: rank,
       photoUrl: (rawPhoto != null && rawPhoto.isNotEmpty) ? rawPhoto : null,
+      isVerified: data['isVerified'] as bool? ?? false,
     );
   }
 
@@ -40,5 +43,6 @@ class LeaderboardModel {
         rankTitle: rank,
         position: position,
         photoUrl: photoUrl,
+        isVerified: isVerified,
       );
 }

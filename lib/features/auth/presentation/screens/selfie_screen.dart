@@ -18,6 +18,7 @@ import 'package:hai_app/features/auth/presentation/cubits/face_verification_cubi
 import 'package:hai_app/features/auth/presentation/screens/selfie_camera_screen.dart';
 import 'package:hai_app/features/auth/presentation/widgets/auth_button.dart';
 import 'package:hai_app/features/auth/presentation/widgets/page_dots.dart';
+import 'package:hai_app/features/profile/domain/repo/profile_repository.dart';
 
 class SelfieScreen extends StatefulWidget {
   /// The confirmed ID card file returned by [IdCardDetectionScreen].
@@ -32,6 +33,7 @@ class SelfieScreen extends StatefulWidget {
 
 class _SelfieScreenState extends State<SelfieScreen> {
   late final FaceVerificationCubit _cubit;
+  Future<void>? _markVerifiedFuture;
 
   @override
   void initState() {
@@ -119,6 +121,9 @@ class _SelfieScreenState extends State<SelfieScreen> {
     if (!(ModalRoute.of(context)?.isCurrent ?? true)) return;
 
     if (state is FaceVerificationMatchSuccess) {
+      if (GetIt.I.isRegistered<ProfileRepository>()) {
+        _markVerifiedFuture = GetIt.I<ProfileRepository>().markVerified();
+      }
       _showResultDialog(
         context,
         success: true,
@@ -174,16 +179,27 @@ class _SelfieScreenState extends State<SelfieScreen> {
         actionsAlignment: MainAxisAlignment.center,
         actions: [
           if (success)
-            TextButton(
-              onPressed: () {
-                Navigator.pop(context); // close dialog
-                Navigator.pushNamedAndRemoveUntil(
-                  context,
-                  RouteNames.homeRoot,
-                  (route) => false,
+            StatefulBuilder(
+              builder: (btnCtx, setBtnState) {
+                var isSubmitting = false;
+                return TextButton(
+                  onPressed: () async {
+                    if (isSubmitting) return;
+                    setBtnState(() => isSubmitting = true);
+                    try {
+                      await _markVerifiedFuture;
+                    } catch (_) {}
+                    if (!context.mounted) return;
+                    Navigator.pop(context); // close dialog
+                    Navigator.pushNamedAndRemoveUntil(
+                      context,
+                      RouteNames.homeRoot,
+                      (route) => false,
+                    );
+                  },
+                  child: const Text('متابعة'),
                 );
               },
-              child: const Text('متابعة'),
             )
           else ...[
             TextButton(
@@ -205,7 +221,9 @@ class _SelfieScreenState extends State<SelfieScreen> {
     return Container(
       width: double.infinity,
       decoration: BoxDecoration(
-        color: AppColors.white,
+        color: Theme.of(context).brightness == Brightness.dark
+            ? Theme.of(context).cardColor
+            : AppColors.white,
         borderRadius: BorderRadius.circular(16.r),
         border: const Border(
           right: BorderSide(color: Color(0xFFDDDDDD), width: 1),
@@ -288,14 +306,17 @@ class _SelfieScreenState extends State<SelfieScreen> {
               height: 48.h,
               child: ElevatedButton(
                 style: ElevatedButton.styleFrom(
-                  backgroundColor: _isCameraEnabled(state)
+                  backgroundColor: (_isCameraEnabled(state) ||
+                          _canRetryIdProcessing(state))
                       ? AppColors.primary
                       : Colors.grey.shade400,
                   shape: RoundedRectangleBorder(
                     borderRadius: BorderRadius.circular(12.r),
                   ),
                 ),
-                onPressed: _isCameraEnabled(state) ? _openCamera : null,
+                onPressed: _canRetryIdProcessing(state)
+                    ? () => _cubit.processIdCard(widget.idCardFile)
+                    : (_isCameraEnabled(state) ? _openCamera : null),
                 child: Row(
                   mainAxisAlignment: MainAxisAlignment.center,
                   children: [
@@ -323,17 +344,19 @@ class _SelfieScreenState extends State<SelfieScreen> {
   // ── Helpers ────────────────────────────────────────────────────────────────
 
   /// The camera button is enabled only when the ID embedding is ready and
-  /// the cubit is not in the middle of a comparison.
+  /// the cubit is not in the middle of processing or comparison.
   bool _isCameraEnabled(FaceVerificationState state) =>
-      state is FaceVerificationIdReady ||
-      state is FaceVerificationInitial ||
-      state is FaceVerificationFaceDetected ||
-      state is FaceVerificationMatchFailed ||
-      state is FaceVerificationError;
+      _cubit.isIdReady &&
+      state is! FaceVerificationIdProcessing &&
+      state is! FaceVerificationComparing;
+
+  bool _canRetryIdProcessing(FaceVerificationState state) =>
+      !_cubit.isIdReady && state is FaceVerificationError;
 
   String _buttonLabel(FaceVerificationState state) {
     if (state is FaceVerificationIdProcessing) return 'جاري التحليل...';
     if (state is FaceVerificationComparing) return 'جاري المقارنة...';
+    if (_canRetryIdProcessing(state)) return 'إعادة تحليل البطاقة';
     return 'افتح الكاميرا';
   }
 

@@ -6,6 +6,7 @@ class ProfileData extends Equatable {
   final String userRank;
   final int points;
   final String? photoUrl;
+  final bool isVerified;
 
   const ProfileData({
     required this.userName,
@@ -13,6 +14,7 @@ class ProfileData extends Equatable {
     required this.userRank,
     required this.points,
     this.photoUrl,
+    this.isVerified = false,
   });
 
   @override
@@ -22,5 +24,6 @@ class ProfileData extends Equatable {
         userRank,
         points,
         photoUrl,
+        isVerified,
       ];
 }

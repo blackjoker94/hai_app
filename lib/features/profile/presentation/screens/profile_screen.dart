@@ -12,8 +12,10 @@ import 'package:hai_app/core/styling/app_images.dart';
 import 'package:hai_app/core/styling/app_padding.dart';
 import 'package:hai_app/core/styling/app_text.dart';
 import 'package:hai_app/core/widgets/user_avatar.dart';
+import 'package:hai_app/core/widgets/verified_badge.dart';
 import 'package:hai_app/features/auth/presentation/cubits/auth_cubit/auth_cubit.dart';
 import 'package:hai_app/features/auth/presentation/cubits/auth_cubit/auth_state.dart';
+import 'package:hai_app/features/home/data/models/hero_progress.dart';
 import 'package:hai_app/features/home/presentation/cubit/home_cubit.dart';
 import 'package:hai_app/features/profile/presentation/cubit/profile_cubit.dart';
 import 'package:hai_app/features/profile/presentation/cubit/profile_state.dart';
@@ -37,6 +39,22 @@ class ProfileScreen extends StatelessWidget {
                   RouteNames.welcomeBoard,
                   (route) => false,
                 );
+              } else if (state is ChangePasswordSuccess) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(s.passwordChanged),
+                    backgroundColor: AppColors.success,
+                    behavior: SnackBarBehavior.floating,
+                  ),
+                );
+              } else if (state is ChangePasswordError) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(
+                    content: Text(state.error),
+                    backgroundColor: AppColors.redError,
+                    behavior: SnackBarBehavior.floating,
+                  ),
+                );
               }
             },
           ),
@@ -44,7 +62,8 @@ class ProfileScreen extends StatelessWidget {
             listenWhen: (prev, curr) =>
                 prev.photoUrl != curr.photoUrl ||
                 prev.userName != curr.userName ||
-                prev.userAddress != curr.userAddress,
+                prev.userAddress != curr.userAddress ||
+                prev.isVerified != curr.isVerified,
             listener: (context, state) {
               context.read<HomeCubit>().loadHomeData(isRefresh: true);
             },
@@ -304,6 +323,10 @@ class ProfileScreen extends StatelessWidget {
                     textAlign: TextAlign.center,
                     fullWidth: false,
                   ),
+                  if (state.isVerified) ...[
+                    SizedBox(width: 6.w),
+                    const VerifiedBadge(size: 18),
+                  ],
                   SizedBox(width: 6.w),
                   GestureDetector(
                     onTap: () => _showEditProfileDialog(
@@ -326,7 +349,10 @@ class ProfileScreen extends StatelessWidget {
                 mainAxisAlignment: MainAxisAlignment.center,
                 children: [
                   AppText.x2(
-                    state.userRank,
+                    HeroProgress.localizedRank(
+                      state.userRank,
+                      isEnglish: s.isEnglish,
+                    ),
                     color: AppColors.x2,
                     fullWidth: false,
                   ),
@@ -393,6 +419,44 @@ class ProfileScreen extends StatelessWidget {
                     title: s.leaderboard,
                     onTap: () {
                       Navigator.pushNamed(context, RouteNames.leaderboard);
+                    },
+                  ),
+                  SizedBox(height: 14.h),
+                  _ProfileRow(
+                    iconAsset: AppImages.password,
+                    iconColor: AppColors.primary,
+                    title: s.changePassword,
+                    onTap: () => _showChangePasswordDialog(
+                      context,
+                      context.read<AuthCubit>(),
+                      s,
+                    ),
+                  ),
+                  BlocBuilder<ProfileCubit, ProfileState>(
+                    buildWhen: (prev, curr) =>
+                        prev.isVerified != curr.isVerified,
+                    builder: (context, profileState) {
+                      if (profileState.isVerified) {
+                        return const SizedBox.shrink();
+                      }
+                      return Padding(
+                        padding: EdgeInsets.only(top: 14.h),
+                        child: _ProfileRow(
+                          iconData: Icons.verified_user_outlined,
+                          title: s.verifyIdentity,
+                          onTap: () async {
+                            await Navigator.pushNamed(
+                              context,
+                              RouteNames.idCard,
+                            );
+                            if (!context.mounted) return;
+                            context.read<ProfileCubit>().loadUserData();
+                            context
+                                .read<HomeCubit>()
+                                .loadHomeData(isRefresh: true);
+                          },
+                        ),
+                      );
                     },
                   ),
                 ],
@@ -658,6 +722,101 @@ class ProfileScreen extends StatelessWidget {
     });
   }
 
+  void _showChangePasswordDialog(
+    BuildContext context,
+    AuthCubit authCubit,
+    AppStrings s,
+  ) {
+    final oldController = TextEditingController();
+    final newController = TextEditingController();
+    final confirmController = TextEditingController();
+    String? errorText;
+
+    showDialog<void>(
+      context: context,
+      builder: (dialogCtx) => StatefulBuilder(
+        builder: (builderCtx, setDialogState) => AlertDialog(
+          title: Text(s.changePassword),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              TextField(
+                controller: oldController,
+                obscureText: true,
+                decoration: InputDecoration(labelText: s.oldPassword),
+              ),
+              SizedBox(height: 10.h),
+              TextField(
+                controller: newController,
+                obscureText: true,
+                decoration: InputDecoration(labelText: s.newPassword),
+              ),
+              SizedBox(height: 10.h),
+              TextField(
+                controller: confirmController,
+                obscureText: true,
+                decoration: InputDecoration(labelText: s.confirmPassword),
+              ),
+              if (errorText != null) ...[
+                SizedBox(height: 10.h),
+                Text(
+                  errorText!,
+                  style: TextStyle(
+                    color: AppColors.redError,
+                    fontSize: 12.sp,
+                  ),
+                ),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogCtx),
+              child: Text(s.cancel),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(backgroundColor: AppColors.primary),
+              onPressed: () {
+                final oldPass = oldController.text;
+                final newPass = newController.text;
+                final confirmPass = confirmController.text;
+                String? err;
+                if (oldPass.isEmpty) {
+                  err = s.isEnglish
+                      ? 'Please enter your current password'
+                      : 'يرجى إدخال كلمة المرور الحالية';
+                } else if (newPass.length < 6) {
+                  err = s.isEnglish
+                      ? 'New password must be at least 6 characters'
+                      : 'كلمة المرور الجديدة يجب أن تكون 6 أحرف على الأقل';
+                } else if (newPass != confirmPass) {
+                  err = s.isEnglish
+                      ? 'Passwords do not match'
+                      : 'كلمتا المرور غير متطابقتين';
+                }
+                if (err != null) {
+                  setDialogState(() => errorText = err);
+                  return;
+                }
+                Navigator.pop(dialogCtx);
+                authCubit.changePassword(
+                  oldPassword: oldPass,
+                  newPassword: newPass,
+                );
+              },
+              child: Text(s.save, style: const TextStyle(color: Colors.white)),
+            ),
+          ],
+        ),
+      ),
+    ).then((_) {
+      oldController.dispose();
+      newController.dispose();
+      confirmController.dispose();
+    });
+  }
+
   void _showFaqSheet(BuildContext context, AppStrings s) {
     showModalBottomSheet<void>(
       context: context,
@@ -687,12 +846,16 @@ class ProfileScreen extends StatelessWidget {
 }
 
 class _ProfileRow extends StatelessWidget {
-  final String iconAsset;
+  final String? iconAsset;
+  final IconData? iconData;
+  final Color? iconColor;
   final String title;
   final VoidCallback onTap;
 
   const _ProfileRow({
-    required this.iconAsset,
+    this.iconAsset,
+    this.iconData,
+    this.iconColor,
     required this.title,
     required this.onTap,
   });
@@ -706,11 +869,20 @@ class _ProfileRow extends StatelessWidget {
         children: [
           Padding(
             padding: AppPadding.bottomPadding(3),
-            child: SvgPicture.asset(
-              iconAsset,
-              width: 16.w,
-              height: 16.h,
-            ),
+            child: iconData != null
+                ? Icon(
+                    iconData,
+                    size: 18.r,
+                    color: iconColor ?? AppColors.primary,
+                  )
+                : SvgPicture.asset(
+                    iconAsset!,
+                    width: 16.w,
+                    height: 16.h,
+                    colorFilter: iconColor != null
+                        ? ColorFilter.mode(iconColor!, BlendMode.srcIn)
+                        : null,
+                  ),
           ),
           SizedBox(width: 12.w),
           AppText.x1(

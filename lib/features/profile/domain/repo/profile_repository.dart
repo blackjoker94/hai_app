@@ -12,4 +12,6 @@ abstract class ProfileRepository {
   Future<ApiResult<String>> uploadProfilePhoto(String imagePath);
 
   Future<ApiResult<void>> removeProfilePhoto();
+
+  Future<ApiResult<void>> markVerified();
 }

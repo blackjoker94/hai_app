@@ -1,6 +1,7 @@
 class User {
   final String userId;
   final bool isAdmin;
+  final bool isVerified;
   final String name;
   final String nationalId;
   final String address;
@@ -11,6 +12,7 @@ class User {
   User({
     required this.userId,
     required this.isAdmin,
+    this.isVerified = false,
     required this.name,
     required this.nationalId,
     required this.address,
@@ -24,6 +26,7 @@ class User {
     return User(
       userId: docId,
       isAdmin: json['isAdmin'] as bool? ?? false,
+      isVerified: json['isVerified'] as bool? ?? false,
       name: json['name'] as String? ?? '',
       nationalId: json['nationalId'] as String? ?? '',
       address: json['address'] as String? ?? '',
@@ -38,6 +41,7 @@ class User {
     return User(
       userId: (json['userId'] ?? json['uid'] ?? json['_id']) as String? ?? '',
       isAdmin: json['isAdmin'] as bool? ?? false,
+      isVerified: json['isVerified'] as bool? ?? false,
       name: json['name'] as String? ?? '',
       nationalId: json['nationalId'] as String? ?? '',
       address: json['address'] as String? ?? '',
@@ -51,6 +55,7 @@ class User {
     return {
       'userId': userId,
       'isAdmin': isAdmin,
+      'isVerified': isVerified,
       'name': name,
       'nationalId': nationalId,
       'address': address,
@@ -63,6 +68,7 @@ class User {
   Map<String, dynamic> toFirestore() {
     return {
       'isAdmin': isAdmin,
+      'isVerified': isVerified,
       'name': name,
       'nationalId': nationalId,
       'address': address,

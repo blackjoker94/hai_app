@@ -31,6 +31,8 @@ class ProfileRepoImpl implements ProfileRepository {
     var pointsStr = await _storage.read(key: 'user_points') ?? '0';
     var points = int.tryParse(pointsStr) ?? 0;
     var photoUrl = _normalizePhotoUrl(await _storage.read(key: 'user_photo_url'));
+    var isVerified = (await _storage.read(key: 'is_verified')) == 'true';
+    final localVerified = isVerified;
 
     final uid = _authService.currentUserId;
     if (uid != null) {
@@ -42,9 +44,21 @@ class ProfileRepoImpl implements ProfileRepository {
           userName = data['name'] as String? ?? userName;
           userAddress = data['address'] as String? ?? userAddress;
           photoUrl = _normalizePhotoUrl(data['photoUrl'] as String?);
+          var remoteVerified = data['isVerified'] as bool? ?? false;
+          if (localVerified && !remoteVerified) {
+            try {
+              await _firestore.collection('users').doc(uid).update({
+                'isVerified': true,
+                'updatedAt': FieldValue.serverTimestamp(),
+              });
+              remoteVerified = true;
+            } catch (_) {}
+          }
+          isVerified = remoteVerified || localVerified;
           await _storage.write(key: 'user_points', value: points.toString());
           await _storage.write(key: 'user_name', value: userName);
           await _storage.write(key: 'user_address', value: userAddress);
+          await _storage.write(key: 'is_verified', value: isVerified.toString());
           if (photoUrl != null) {
             await _storage.write(key: 'user_photo_url', value: photoUrl);
           } else {
@@ -64,6 +78,7 @@ class ProfileRepoImpl implements ProfileRepository {
         userRank: hero.currentRank,
         points: points,
         photoUrl: photoUrl,
+        isVerified: isVerified,
       ),
     );
   }
@@ -91,38 +106,57 @@ class ProfileRepoImpl implements ProfileRepository {
 
     try {
       final uid = _authService.currentUserId;
+      if (uid == null) {
+        return const ApiFailure(
+          UnauthorizedFailure('يجب تسجيل الدخول لتعديل البيانات'),
+        );
+      }
       var points =
           int.tryParse(await _storage.read(key: 'user_points') ?? '0') ?? 0;
       var photoUrl =
           _normalizePhotoUrl(await _storage.read(key: 'user_photo_url'));
+      var isVerified = (await _storage.read(key: 'is_verified')) == 'true';
+      final localVerified = isVerified;
+      var remoteVerified = false;
 
-      if (uid != null) {
-        final userRef = _firestore.collection('users').doc(uid);
-        await userRef.update({
-          'name': trimmedName,
-          'address': trimmedAddress,
-          'updatedAt': FieldValue.serverTimestamp(),
-        });
+      final userRef = _firestore.collection('users').doc(uid);
+      await userRef.update({
+        'name': trimmedName,
+        'address': trimmedAddress,
+        'updatedAt': FieldValue.serverTimestamp(),
+      });
 
-        try {
-          final userDoc = await userRef.get();
-          final data = userDoc.data();
-          if (data != null) {
-            points = (data['points'] as num?)?.toInt() ?? points;
-            photoUrl = _normalizePhotoUrl(data['photoUrl'] as String?);
+      try {
+        final userDoc = await userRef.get();
+        final data = userDoc.data();
+        if (data != null) {
+          points = (data['points'] as num?)?.toInt() ?? points;
+          photoUrl = _normalizePhotoUrl(data['photoUrl'] as String?);
+          remoteVerified = data['isVerified'] as bool? ?? false;
+          if (localVerified && !remoteVerified) {
+            try {
+              await userRef.update({
+                'isVerified': true,
+                'updatedAt': FieldValue.serverTimestamp(),
+              });
+              remoteVerified = true;
+            } catch (_) {}
           }
-        } catch (_) {}
+          isVerified = remoteVerified || localVerified;
+        }
+      } catch (_) {}
 
-        await _syncLeaderboard(
-          uid: uid,
-          name: trimmedName,
-          points: points,
-          photoUrl: photoUrl,
-        );
-      }
+      await _syncLeaderboard(
+        uid: uid,
+        name: trimmedName,
+        points: points,
+        photoUrl: photoUrl,
+        isVerified: remoteVerified ? true : null,
+      );
 
       await _storage.write(key: 'user_name', value: trimmedName);
       await _storage.write(key: 'user_address', value: trimmedAddress);
+      await _storage.write(key: 'is_verified', value: isVerified.toString());
 
       return ApiSuccess(
         ProfileData(
@@ -131,6 +165,7 @@ class ProfileRepoImpl implements ProfileRepository {
           userRank: HeroProgress.fromPoints(points).currentRank,
           points: points,
           photoUrl: photoUrl,
+          isVerified: isVerified,
         ),
       );
     } on FirebaseException catch (e) {
@@ -241,11 +276,56 @@ class ProfileRepoImpl implements ProfileRepository {
     }
   }
 
+  @override
+  Future<ApiResult<void>> markVerified() async {
+    await _storage.write(key: 'is_verified', value: 'true');
+    final uid = _authService.currentUserId;
+    if (uid != null) {
+      var userUpdated = false;
+      final userRef = _firestore.collection('users').doc(uid);
+      try {
+        await userRef.update({
+          'isVerified': true,
+          'updatedAt': FieldValue.serverTimestamp(),
+        });
+        userUpdated = true;
+      } catch (_) {
+        // Best-effort sync; succeeds locally even if offline or rules pending.
+      }
+      if (userUpdated) {
+        var name = await _storage.read(key: 'user_name') ?? 'مواطن';
+        var points =
+            int.tryParse(await _storage.read(key: 'user_points') ?? '0') ?? 0;
+        var photoUrl =
+            _normalizePhotoUrl(await _storage.read(key: 'user_photo_url'));
+        try {
+          final userDoc = await userRef.get();
+          final data = userDoc.data();
+          if (data != null) {
+            name = (data['name'] as String?)?.trim() ?? name;
+            points = (data['points'] as num?)?.toInt() ?? points;
+            photoUrl = _normalizePhotoUrl(data['photoUrl'] as String?) ??
+                photoUrl;
+          }
+        } catch (_) {}
+        await _syncLeaderboard(
+          uid: uid,
+          name: name,
+          points: points,
+          photoUrl: photoUrl,
+          isVerified: true,
+        );
+      }
+    }
+    return const ApiSuccess(null);
+  }
+
   Future<void> _syncLeaderboard({
     required String uid,
     required String name,
     required int points,
     String? photoUrl,
+    bool? isVerified,
   }) async {
     try {
       await _firestore.collection('leaderboard').doc(uid).set(
@@ -253,7 +333,8 @@ class ProfileRepoImpl implements ProfileRepository {
           'name': name.trim().isEmpty ? 'مواطن' : name.trim(),
           'points': points < 0 ? 0 : points,
           'rank': HeroProgress.fromPoints(points).currentRank,
-          if (photoUrl != null) 'photoUrl': photoUrl,
+          'photoUrl': photoUrl ?? '',
+          if (isVerified != null) 'isVerified': isVerified,
           'updatedAt': FieldValue.serverTimestamp(),
         },
         SetOptions(merge: true),

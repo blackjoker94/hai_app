@@ -8,6 +8,8 @@ import 'package:hai_app/core/styling/app_colors.dart';
 import 'package:hai_app/core/styling/app_text.dart';
 import 'package:hai_app/core/styling/app_text_styles.dart';
 import 'package:hai_app/core/widgets/user_avatar.dart';
+import 'package:hai_app/core/widgets/verified_badge.dart';
+import 'package:hai_app/features/home/data/models/hero_progress.dart';
 import 'package:hai_app/features/leaderboard/domain/entity/leaderboard_entry.dart';
 import 'package:hai_app/features/leaderboard/presentation/cubit/leaderboard_cubit.dart';
 import 'package:hai_app/features/leaderboard/presentation/cubit/leaderboard_state.dart';
@@ -82,6 +84,7 @@ class LeaderboardScreen extends StatelessWidget {
                           entry: entries[index],
                           isCurrentUser: entries[index].userId == currentUid,
                           pointsLabel: s.points,
+                          isEnglish: s.isEnglish,
                         ),
                       ),
                     ),
@@ -97,11 +100,13 @@ class _LeaderboardTile extends StatelessWidget {
   final LeaderboardEntry entry;
   final bool isCurrentUser;
   final String pointsLabel;
+  final bool isEnglish;
 
   const _LeaderboardTile({
     required this.entry,
     required this.isCurrentUser,
     required this.pointsLabel,
+    required this.isEnglish,
   });
 
   @override
@@ -149,14 +154,28 @@ class _LeaderboardTile extends StatelessWidget {
             child: Column(
               crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  entry.name,
-                  style: AppTextStyles.x1(
-                    color: Theme.of(context).colorScheme.onSurface,
-                  ).copyWith(fontWeight: FontWeight.bold),
+                Row(
+                  children: [
+                    Flexible(
+                      child: Text(
+                        entry.name,
+                        overflow: TextOverflow.ellipsis,
+                        style: AppTextStyles.x1(
+                          color: Theme.of(context).colorScheme.onSurface,
+                        ).copyWith(fontWeight: FontWeight.bold),
+                      ),
+                    ),
+                    if (entry.isVerified) ...[
+                      SizedBox(width: 4.w),
+                      const VerifiedBadge(size: 16),
+                    ],
+                  ],
                 ),
                 Text(
-                  entry.rankTitle,
+                  HeroProgress.localizedRank(
+                    entry.rankTitle,
+                    isEnglish: isEnglish,
+                  ),
                   style: AppTextStyles.x3(color: AppColors.x3),
                 ),
               ],
