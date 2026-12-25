@@ -37,6 +37,16 @@ const Sidebar = () => {
           <i className="fas fa-clipboard-list icon"></i>
           <span>جداول البلاغات</span>
         </NavLink>
+
+        <NavLink to="/news" className={({ isActive }) => isActive ? "nav-link active" : "nav-link"}>
+          <i className="fas fa-newspaper icon"></i>
+          <span>أخبار المدينة</span>
+        </NavLink>
+
+        <NavLink to="/employees" className={({ isActive }) => isActive ? "nav-link active" : "nav-link"}>
+          <i className="fas fa-users-gear icon"></i>
+          <span>إدارة الموظفين</span>
+        </NavLink>
       </nav>
 
       <div className="sidebar-footer">

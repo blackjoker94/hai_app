@@ -5,7 +5,9 @@ import Sidebar from './components/Sidebar';
 import Reports from './pages/Reports';
 import Home from './pages/home';
 import Profile from './pages/Profile';
-import Login from './pages/Login'; 
+import Login from './pages/Login';
+import NewsManagement from './pages/NewsManagement';
+import EmployeesManagement from './pages/EmployeesManagement';
 import './pages/Dashboard.css';
 
 const LoadingScreen = () => (
@@ -88,6 +90,18 @@ function App() {
           <Route path="/details/:id" element={
             <ProtectedRoute>
               <DashboardLayout> <Profile /> </DashboardLayout>
+            </ProtectedRoute>
+          } />
+
+          <Route path="/news" element={
+            <ProtectedRoute>
+              <DashboardLayout> <NewsManagement /> </DashboardLayout>
+            </ProtectedRoute>
+          } />
+
+          <Route path="/employees" element={
+            <ProtectedRoute>
+              <DashboardLayout> <EmployeesManagement /> </DashboardLayout>
             </ProtectedRoute>
           } />
 
