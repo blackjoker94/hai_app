@@ -130,4 +130,45 @@ class AppStrings {
   String get markAllRead => isEnglish ? 'Mark all read' : 'اقرأ الكل';
   String get noNotifications =>
       isEnglish ? 'No notifications yet' : 'لا توجد إشعارات حتى الآن';
+
+  // Issue Map
+  String get issueMap => isEnglish ? 'Issue Map' : 'خريطة الحي';
+  String get noActiveIssuesOnMap => isEnglish
+      ? 'No active issues match your filters'
+      : 'لا توجد مشكلات نشطة مطابقة للفلتر';
+  String get centerOnMe => isEnglish ? 'My Location' : 'موقعي';
+  String get alreadyConfirmed =>
+      isEnglish ? 'Already confirmed' : 'تم التأكيد مسبقًا';
+
+  // Severities & Search
+  String get allSeverities => isEnglish ? 'All' : 'الكل';
+  String get critical => isEnglish ? 'Critical' : 'عاجلة';
+  String get medium => isEnglish ? 'Medium' : 'متوسطة';
+  String get low => isEnglish ? 'Low' : 'منخفضة';
+  String get searchReportsHint => isEnglish
+      ? 'Search by title, district, or ticket...'
+      : 'ابحث بالعنوان أو الحي أو رقم الشكوى...';
+
+  // Password & Verification
+  String get changePassword =>
+      isEnglish ? 'Change Password' : 'تغيير كلمة المرور';
+  String get oldPassword =>
+      isEnglish ? 'Current Password' : 'كلمة المرور الحالية';
+  String get newPassword =>
+      isEnglish ? 'New Password' : 'كلمة المرور الجديدة';
+  String get confirmPassword =>
+      isEnglish ? 'Confirm New Password' : 'تأكيد كلمة المرور الجديدة';
+  String get passwordChanged =>
+      isEnglish ? 'Password updated successfully' : 'تم تغيير كلمة المرور بنجاح';
+  String get verifyIdentity =>
+      isEnglish ? 'Verify Identity' : 'توثيق الهوية';
+  String get verifiedCitizen =>
+      isEnglish ? 'Verified Citizen' : 'مواطن موثق';
+  String get rememberMe => isEnglish ? 'Remember me' : 'تذكرني';
+
+  // Clipboard
+  String get copiedVoucher =>
+      isEnglish ? 'Voucher code copied!' : 'تم نسخ كود الكوبون!';
+  String get copiedTicket =>
+      isEnglish ? 'Ticket ID copied!' : 'تم نسخ رقم البلاغ!';
 }

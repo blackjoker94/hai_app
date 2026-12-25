@@ -54,6 +54,17 @@ class HeroProgress extends Equatable {
     }
   }
 
+  static String localizedRank(String rank, {required bool isEnglish}) {
+    if (!isEnglish) return rank;
+    return switch (rank.trim()) {
+      'مبتدئ' => 'Beginner',
+      'مساعد' => 'Helper',
+      'بطل' => 'Hero',
+      'الكبير' => 'Legend',
+      _ => rank,
+    };
+  }
+
   @override
   List<Object?> get props =>
       [points, currentRank, nextRank, pointsToNextRank, activeStepIndex];

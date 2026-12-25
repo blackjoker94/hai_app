@@ -45,10 +45,39 @@ class Report extends Equatable {
     }
   }
 
+  String localizedTitle(bool isEnglish) {
+    if (!isEnglish) return displayTitle;
+    switch (rawTitle.toLowerCase()) {
+      case 'trash':
+        return 'Neighborhood Trash Issue';
+      case 'flood':
+        return 'Neighborhood Sewage Issue';
+      case 'road':
+        return 'Neighborhood Road Issue';
+      default:
+        return rawTitle;
+    }
+  }
+
   String get title => displayTitle;
 
   String get ticketNumber =>
       'رقم الشكوى ${id.length >= 6 ? id.substring(id.length - 6) : id}';
+
+  String localizedTicketNumber(bool isEnglish) => isEnglish
+      ? 'Ticket #${id.length >= 6 ? id.substring(id.length - 6) : id}'
+      : ticketNumber;
+
+  String localizedStatus(bool isEnglish) {
+    if (!isEnglish) return status;
+    if (isCompleted) return 'Resolved';
+    final trimmed = status.trim();
+    if (trimmed == 'تحت التصليح') return 'Under Repair';
+    if (trimmed == 'قيد المراجعه' || trimmed == 'قيد المراجعة') {
+      return 'Under Review';
+    }
+    return status;
+  }
 
   bool get isCompleted =>
       status == 'تم التصليح' || status == 'تم حل المشكلة يا بطل';
